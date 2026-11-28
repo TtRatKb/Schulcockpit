@@ -142,8 +142,9 @@ function batchCard(b){
   '<tr><td>'+esc(it.label||it.id)+' · max. '+esc(core.itemMax(it))+'</td><td><select data-v300-map="'+
   esc(b.id+'|'+it.id)+'"><option value="">Bitte Q-Spalte zuordnen</option>'+
   columns.map(c=>'<option value="'+c.index+'" '+(String(mappings[it.id])===String(c.index)?'selected':'')+'>'+
-   esc(c.label+' · '+(c.description||'')+' · max. '+(c.max??'offen'))+'</option>').join('')+'</select><label class="v3338-parts">Lücken (optional, je 1 P.) <input data-v3338-makeup-parts="'+esc(b.id+'|'+it.id)+'" value="'+esc(b.groupPartsV3338?.[it.id]||'')+'" placeholder="z. B. 1,2"></label></td></tr>'
+   esc(c.label+' · '+(c.description||'')+' · max. '+(c.max??'offen'))+'</option>').join('')+'</select><label class="v3338-parts">Lücken (optional, je 1 P.) <input data-v3338-makeup-parts="'+esc(b.id+'|'+it.id)+'" value="'+esc(b.groupPartsV3338?.[it.id]||'')+'" placeholder="z. B. 1,2"></label>'+(variant==='standard'&&it.groupedOriginalItemsV3339?'<button type="button" class="text-button" data-v3339-makeup-restore="'+esc(b.id+'|'+it.id)+'">Teilaufgaben wiederherstellen</button>':'')+'</td></tr>'
  ).join('')+'</tbody></table></div>':'')+
+ (source&&variant==='standard'?'<div class="v3339-choice"><p>Nur Gesamtpunkte in der Excel? Wähle dieselbe Q-Spalte für alle gleichartigen, noch nicht bewerteten Teilaufgaben.</p><button type="button" class="secondary" data-v3339-makeup-merge="'+esc(b.id)+'">Gleiche Teilaufgaben zusammenfassen</button></div>':'')+
  '<div class="v300-actions"><button class="secondary" data-v300-save-draft="'+esc(b.id)+'">Zuordnung speichern</button>'+
  '<button class="primary" data-v300-commit="'+esc(b.id)+'" '+(!source?'disabled':'')+
  '>Geprüfte Nachschreibepunkte übernehmen →</button></div></div></details>';
@@ -331,6 +332,15 @@ wire=function(){
    await persist(next);render();
   }catch(err){message='Variante nicht gespeichert: '+(err.message||err);render();}
  });
+ const aggregate=async(id,restoreId='')=>{
+  if(busy)return;const p=privateData(),b=(p?.makeupBatchesV300||[]).find(x=>x.id===id);
+  if(!b||b.importedAt)return;
+  busy=true;
+  try{const d=collect(b);await window.SchulcockpitAggregateV3339.change({columns:core.columns(b.parsed,b.det),mapping:d.mapping,parts:d.groupParts,batchId:id,linked:d.linked,replacements:d.replacements,restoreId});}
+  catch(e){alert('Nicht zusammengefasst: '+(e.message||e));}finally{busy=false;}
+ };
+ document.querySelectorAll('[data-v3339-makeup-merge]').forEach(btn=>btn.onclick=()=>void aggregate(btn.dataset.v3339MakeupMerge));
+ document.querySelectorAll('[data-v3339-makeup-restore]').forEach(btn=>btn.onclick=()=>{const [id,item]=btn.dataset.v3339MakeupRestore.split('|');void aggregate(id,item);});
  document.querySelectorAll('[data-v300-save-draft]').forEach(btn=>btn.onclick=async()=>{
   try{await saveBatchDraft(btn.dataset.v300SaveDraft);message='✓ Zuordnung lokal gespeichert.';render();}
   catch(err){message='Nicht gespeichert: '+(err.message||err);render();}
