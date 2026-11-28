@@ -22,3 +22,13 @@ test('special tab never counts standard or another special paper',()=>{
  const r=S.summary({reports:roster.map(student=>({student})),analysis,priv,scoreFor:(p,id,it)=>p.scores[id]?.[it.id],grade:7,variant:'file:one'});
  assert.equal(r.done,1);assert.equal(r.students[0].id,'s2');assert.equal(r.excluded,2);assert.equal(r.badPct,100);
 });
+
+test('ordinary missing points stay open, but do not trigger cell warnings',()=>{
+ const analysis={items:[{id:'paper',source:'paper',regularMax:2},{id:'digital',source:'classtime',regularMax:2},{id:'bad',source:'paper',regularMax:2},{id:'split',source:'paper',regularMax:2,partialBonusV267:{max:1}},{id:'group',source:'classtime',regularMax:2}],competencies:[]};
+ const p={roster:[{id:'s'}],groupReviewV3338:{s:{group:{question:'Q5',message:'Einzelpunkte nicht eindeutig'}}}};
+ const result=S.summary({reports:[{student:p.roster[0]}],analysis,priv:p,scoreFor:(_,id,it)=>({bad:9,split:1})[it.id],grade:7});
+ assert.equal(result.pending,1);
+ const issues=result.pendingRows[0].issues;
+ assert.deepEqual(issues.filter(i=>!S.isActionableIssue(i)).map(i=>i.itemId),['paper','digital']);
+ assert.deepEqual(issues.filter(S.isActionableIssue).map(i=>i.itemId),['bad','split','group']);
+});

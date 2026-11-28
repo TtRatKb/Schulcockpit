@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';import {mkdtemp,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),port=19338,profile=await mkdtemp(join(tmpdir(),'sc-v3338-')),chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-gpu','--remote-debugging-port='+port,'--remote-allow-origins=*','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});let ws,id=0;const pending=new Map(),send=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));}),evaluate=async expression=>{const r=(await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})).result;if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
-try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:'+port+'/json')).json()).find(x=>x.type==='page');}catch{}await sleep(100);}ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}};await send('Runtime.enable');await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});for(let i=0;i<200&&!await evaluate("typeof SchulcockpitGroupedV3338==='object'&&typeof SchulcockpitGradeMirrorV3320Core==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.40')");i++)await sleep(100);
+try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:'+port+'/json')).json()).find(x=>x.type==='page');}catch{}await sleep(100);}ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}};await send('Runtime.enable');await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});for(let i=0;i<200&&!await evaluate("typeof SchulcockpitGroupedV3338==='object'&&typeof SchulcockpitGradeMirrorV3320Core==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.41')");i++)await sleep(100);
  const result=await evaluate(`(()=>{const oldEval=v200Eval;try{
  const items=[{id:'a',label:'Aufgabe 4b a',source:'classtime',regularMax:2,bonusMax:0,competencyId:'k'},{id:'b',label:'Aufgabe 4b b',source:'classtime',regularMax:2,bonusMax:0,competencyId:'k'},{id:'bonus',label:'Aufgabe 4b c',source:'classtime_bonus',regularMax:0,bonusMax:2,competencyId:'k'}];
  const an={items,competencies:[{id:'k',text:'Synthetischer Nachweis'}],thresholds:{}};
@@ -26,7 +26,21 @@ try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('ht
  const blank=blankAudit.rows.some(r=>r.studentId==='s3'&&r.itemId==='agg'&&r.score===null);
  v200ApplyClasstimeScores(p2,an2);
  const blankPreserved=p2.scores.s3?.agg===undefined,makeupPreserved=p2.scores.s1.agg===4&&p2.scoreSourcesV211.s1.agg==='excel-makeup-v300';
- return {ui,imported,open,sourceUnchanged:JSON.stringify(parsed)===old,diagnosis:stats.pendingRows[0]?.issues[0]?.reason.includes('Sammelfrage'),done:stats.done===1,blank,blankPreserved,makeupPreserved};
+ const fixture=document.createElement('div');fixture.innerHTML='<table class="v221-matrix"><tbody><tr><th class="v221-person">Synthetic</th><td class="v221-cell"><input data-v210-grid-score="s|paper" placeholder="–" title="Papier · 0 bis 2"></td><td class="v221-cell"><input data-v210-grid-score="s|bad" title="Originaltitel"></td><td class="v221-cell"><input data-v3316-score="s|split"><select data-v3316-part="s|split"><option>–</option></select></td></tr></tbody></table>';
+ document.body.append(fixture);
+ const mirror=SchulcockpitGradeMirrorV3320;
+ const fake={students:[],pendingRows:[{id:'s',issues:[{itemId:'paper',reason:'Punktwert fehlt',type:'open'},{itemId:'bad',reason:'Ungültige Punkte',type:'problem'},{itemId:'split',reason:'Bonusanteil fehlt',field:'bonus',type:'problem'}]}],excludedRows:[]};
+ const paper=fixture.querySelector('[data-v210-grid-score="s|paper"]'),bad=fixture.querySelector('[data-v210-grid-score="s|bad"]'),part=fixture.querySelector('[data-v3316-part]'),name=fixture.querySelector('.v221-person');
+ const h0=name.getBoundingClientRect().height;
+ mirror.rowLabels(fake,fixture);
+ const compact=name.getBoundingClientRect().height<=h0+2&&!name.textContent.includes('Punktwert fehlt')&&name.querySelector('[data-v3320-row]').hidden;
+ const noOrdinaryWarning=!paper.closest('td').classList.contains('v3338-cell-issue')&&paper.title==='Papier · 0 bis 2';
+ const cellWarnings=bad.closest('td').classList.contains('v3338-cell-issue')&&bad.title.includes('Ungültige Punkte')&&part.title.includes('Bonusanteil fehlt')&&getComputedStyle(bad.closest('td')).backgroundColor==='rgb(249, 226, 228)';
+ const noRepeatedList=!mirror.diagnosticMarkup(fake).includes('Punktwert fehlt')&&!mirror.diagnosticMarkup(fake).includes('Ungültige Punkte');
+ mirror.rowLabels({...fake,pendingRows:[{id:'s',issues:[]}]},fixture);
+ const cleared=!fixture.querySelector('.v3338-cell-issue')&&bad.title==='Originaltitel'&&!part.hasAttribute('title');
+ fixture.remove();
+ return {ui,imported,open,sourceUnchanged:JSON.stringify(parsed)===old,diagnosis:stats.pendingRows[0]?.issues[0]?.reason.includes('Sammelfrage'),done:stats.done===1,blank,blankPreserved,makeupPreserved,compact,noOrdinaryWarning,cellWarnings,noRepeatedList,cleared};
  }finally{v200Eval=oldEval;}})()`);
  if(!Object.values(result).every(Boolean))throw Error(JSON.stringify(result));console.log('V3338 browser: normal grouped mapping, exact import, open unresolved gap and diagnosis OK');
 }finally{ws?.close();chrome.kill('SIGTERM');await new Promise(r=>chrome.once('exit',r));await sleep(200);await rm(profile,{recursive:true,force:true});}

@@ -1,0 +1,3 @@
+# V0.33.41 – Kompakte Korrekturhinweise
+
+Offene Punktefelder bleiben wie bisher mit Strich sichtbar und zählen weiterhin als unvollständig. Sie werden weder rot gefärbt noch als einzelne Fehlertexte wiederholt. Nur tatsächliche Prüfhinweise (z. B. ungültige Punktzahl, ungeklärte Bonusaufteilung oder Sammelfrage) markieren die betreffende Zelle pastellrot; der Grund erscheint über den nativen Browser-Tooltip auf Zelle und Eingabefeld. Die schmale Personenspalte enthält keine Aufgabenfehlerlisten mehr. Übergeordnete Probleme ohne Zelle sowie Ausschlussgründe bleiben separat einklappbar. Keine Änderung an Bewertungsberechnung, Import, vorhandenen Daten oder Speicherung. Browserregression für Zeilenhöhe, Farbe, Tooltip und Rücknahme nach Korrektur.
