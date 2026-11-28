@@ -236,7 +236,7 @@ wire=function(){
       if(el.dataset.v221Digital==='1'&&el.readOnly){
         // An imported value is never part of the normal Enter sequence.
       }else if(!await save())return;
-      const next=v221EligibleNext(cells,el);
+      const next=v221EligibleNext([...document.querySelectorAll('[data-v210-grid-score]')],el);
       if(next&&next.isConnected){next.focus({preventScroll:true});next.scrollIntoView({block:'nearest',inline:'nearest'});next.select();}
       else v221Notice('✓ Alle aktuell offenen Papier- und Bonusfelder bearbeitet. '
         +'Du kannst die Ergebnisse prüfen oder vorhandene Punkte gezielt ändern.','success');

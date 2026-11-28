@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';import {mkdtemp,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),port=19338,profile=await mkdtemp(join(tmpdir(),'sc-v3338-')),chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-gpu','--remote-debugging-port='+port,'--remote-allow-origins=*','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});let ws,id=0;const pending=new Map(),send=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));}),evaluate=async expression=>{const r=(await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})).result;if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
-try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:'+port+'/json')).json()).find(x=>x.type==='page');}catch{}await sleep(100);}ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}};await send('Runtime.enable');await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});for(let i=0;i<200&&!await evaluate("typeof SchulcockpitGroupedV3338==='object'&&typeof SchulcockpitGradeMirrorV3320Core==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.42')");i++)await sleep(100);
+try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:'+port+'/json')).json()).find(x=>x.type==='page');}catch{}await sleep(100);}ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}};await send('Runtime.enable');await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});for(let i=0;i<200&&!await evaluate("typeof SchulcockpitGroupedV3338==='object'&&typeof SchulcockpitGradeMirrorV3320Core==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.43')");i++)await sleep(100);
  const result=await evaluate(`(()=>{const oldEval=v200Eval;try{
  const items=[{id:'a',label:'Aufgabe 4b a',source:'classtime',regularMax:2,bonusMax:0,competencyId:'k'},{id:'b',label:'Aufgabe 4b b',source:'classtime',regularMax:2,bonusMax:0,competencyId:'k'},{id:'bonus',label:'Aufgabe 4b c',source:'classtime_bonus',regularMax:0,bonusMax:2,competencyId:'k'}];
  const an={items,competencies:[{id:'k',text:'Synthetischer Nachweis'}],thresholds:{}};
@@ -40,7 +40,40 @@ try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('ht
  mirror.rowLabels({...fake,pendingRows:[{id:'s',issues:[]}]},fixture);
  const cleared=!fixture.querySelector('.v3338-cell-issue')&&bad.title==='Originaltitel'&&!part.hasAttribute('title');
  fixture.remove();
- return {ui,imported,open,sourceUnchanged:JSON.stringify(parsed)===old,diagnosis:stats.pendingRows[0]?.issues[0]?.reason.includes('Sammelfrage'),done:stats.done===1,blank,blankPreserved,makeupPreserved,compact,noOrdinaryWarning,cellWarnings,noRepeatedList,cleared};
+ const orderAPI=SchulcockpitCorrectionOrderV3343;
+ const taskList=[{id:'p1',label:'A2a',source:'paper',regularMax:2},{id:'b1',label:'A2b',source:'paper_bonus',bonusMax:2},{id:'p2',label:'A3a',source:'paper',regularMax:2},{id:'digital',label:'A4',source:'classtime',regularMax:2}];
+ const orig=JSON.stringify(taskList),privateFixture={roster:[{id:'u1',name:'Synthetic A'},{id:'u2',name:'Synthetic B'}],paperScores:{u2:{p1:1}},scores:{u1:{digital:2}}};
+ const fakeExam={evaluationV200:{analysis:{items:taskList}}},store=new Map(),storage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ const opts={year:'synthetic',exam:'exam1',items:taskList,storage};
+ const wrapper=document.createElement('div');wrapper.innerHTML=v221CompactTable(fakeExam,privateFixture);document.body.append(wrapper);
+ const table=wrapper.querySelector('table'),p1=wrapper.querySelector('[data-v210-grid-score="u1|p1"]'),p2input=wrapper.querySelector('[data-v210-grid-score="u1|p2"]'),b1=wrapper.querySelector('[data-v210-grid-score="u1|b1"]');
+ p1.value='1,5';let clicks=0;b1.addEventListener('click',()=>clicks++);
+ const ids=()=>[...table.querySelectorAll('thead [data-v3343-item]')].map(h=>h.dataset.v3343Item).join(',');
+ const installed=orderAPI.install(table,opts);
+ wrapper.querySelector('[data-v3343-bonus]').click();
+ const groupedOrder=ids()==='p1,p2,digital,b1';
+ const nextAfterMove=v221EligibleNext([...wrapper.querySelectorAll('[data-v210-grid-score]')],p1)===p2input;
+ const intact=table.querySelector('[data-v210-grid-score="u1|p1"]')===p1&&p1.value==='1,5'&&table.querySelector('[data-v210-grid-score="u2|p1"]').value==='1'&&JSON.stringify(taskList)===orig;
+ b1.click();const handlerPreserved=clicks===1;
+ const handle=table.querySelector('[data-v3343-item="b1"] button');
+ handle.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));
+ const keyboardMove=ids()==='p1,p2,b1,digital';
+ const dt=new DataTransfer();
+ handle.dispatchEvent(new DragEvent('dragstart',{dataTransfer:dt,bubbles:true}));
+ table.querySelector('[data-v3343-item="p1"]').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));
+ const dragMove=ids()==='b1,p1,p2,digital';
+ const second=document.createElement('div');second.innerHTML=v221CompactTable(fakeExam,privateFixture);
+ orderAPI.install(second.querySelector('table'),opts);
+ const restored=second.querySelector('thead th[data-v3343-item]').dataset.v3343Item==='b1';
+ const variant=document.createElement('div');variant.innerHTML=v221CompactTable(fakeExam,privateFixture);
+ for(const input of variant.querySelectorAll('[data-v210-grid-score]')){input.dataset.v3316Score=input.dataset.v210GridScore;input.removeAttribute('data-v210-grid-score');}
+ orderAPI.install(variant.querySelector('table'),{...opts,kind:'file:other'});
+ const separate=variant.querySelector('thead th[data-v3343-item]').dataset.v3343Item==='p1';
+ variant.querySelector('[data-v3343-bonus]').click();
+ const variantMove=[...variant.querySelectorAll('tbody tr:first-child [data-v3316-score]')].map(e=>e.dataset.v3316Score).join(',')==='u1|p1,u1|p2,u1|digital,u1|b1';
+ wrapper.querySelector('[data-v3343-reset]').click();const reset=ids()==='p1,b1,p2,digital'&&!store.has(orderAPI.storageKey('synthetic','exam1','standard'));
+ wrapper.remove();
+ return {installed,groupedOrder,nextAfterMove,intact,handlerPreserved,keyboardMove,dragMove,restored,separate,variantMove,reset,ui,imported,open,sourceUnchanged:JSON.stringify(parsed)===old,diagnosis:stats.pendingRows[0]?.issues[0]?.reason.includes('Sammelfrage'),done:stats.done===1,blank,blankPreserved,makeupPreserved,compact,noOrdinaryWarning,cellWarnings,noRepeatedList,cleared};
  }finally{v200Eval=oldEval;}})()`);
  if(!Object.values(result).every(Boolean))throw Error(JSON.stringify(result));console.log('V3338 browser: normal grouped mapping, exact import, open unresolved gap and diagnosis OK');
 }finally{ws?.close();chrome.kill('SIGTERM');await new Promise(r=>chrome.once('exit',r));await sleep(200);await rm(profile,{recursive:true,force:true});}
