@@ -1,0 +1,3 @@
+# V0.33.43 – Korrekturreihenfolge
+
+Schritt 4: Spalten über die Griffe im Kopf per Drag-and-drop oder mit Pfeil links/rechts verschieben. Bonusaufgaben nach hinten sortiert vollständig als Bonus gewertete Aufgaben stabil ans Ende; Teilbonus bleibt regulär. Originalreihenfolge setzt zurück. Nur Ansicht, keine Änderung von Aufgaben-IDs, Bewertungsregeln, Kompetenzzuordnungen, Excel-Mapping oder gespeicherten Punkten. Die Reihenfolge wird pro Schuljahr, Prüfung und Fassung im lokalen Browser gespeichert; nur Aufgaben-IDs, keine Schülerdaten. Neue Aufgaben werden ans Ende ergänzt, entfernte ignoriert. Vorhandene DOM-Elemente und Enter-Navigation werden beibehalten. Tests für Drag-and-drop, Tastatur, Wiederherstellung, Fassungsgrenzen und erhaltene Eingaben.
