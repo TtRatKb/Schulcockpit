@@ -221,7 +221,7 @@ v218MapBlock=function(p,an){
    options+'</select><small class="v336-hint">'+
    (match?(certain?'Eindeutiger Vorschlag · wird mit dem Import bestätigt':
       'Zuordnung bitte kontrollieren'):'Noch keine passende Frage ausgewählt')+
-   '</small><label class="v3338-parts">Lücken dieser Q-Frage (optional, je 1 P.) <input data-v3338-parts="'+safe(it.id)+'" value="'+safe(gapText)+'" placeholder="z. B. 1,2"></label>'+regrade+'</td></tr>';
+   '</small><label class="v3338-parts">Lücken dieser Q-Frage (optional, je 1 P.) <input data-v3338-parts="'+safe(it.id)+'" value="'+safe(gapText)+'" placeholder="z. B. 1,2"></label>'+(it.groupedOriginalItemsV3339?'<button type="button" class="text-button" data-v3339-restore="'+safe(it.id)+'">Teilaufgaben wiederherstellen (nur vor Punkteübernahme)</button>':'')+regrade+'</td></tr>';
  }).join('');
  const rules=cols.filter(c=>Number(c.max)>0).map(c=>{
   const value=ct.mapDraftV218?.rules?.[c.label]||v210QuestionRule(ct,c.label);
@@ -253,6 +253,7 @@ v218MapBlock=function(p,an){
     'Bitte dort eine Neubewertung wählen. ':'')+
   'Die Auswahl wird beim Bestätigen überprüft und die Punkte werden nur bei gültigen '+
   'Zuordnungen übernommen.</p>'+
+  '<div class="v3339-choice"><p><strong>Excel enthält nur die Gesamtpunkte?</strong> Wähle dieselbe Q-Spalte für alle zusammengehörigen, noch nicht bewerteten Teilaufgaben. Bei identischer Kompetenz und Wertungsart kannst du sie ohne neue Analyse als eine Sammelaufgabe werten.</p><button type="button" class="secondary" data-v3339-merge>Gleiche Teilaufgaben zusammenfassen</button></div>'+
   '<button class="primary" data-v218-apply-scores>Excel-Zuordnung prüfen und Punkte übernehmen ✓</button></section>';
 };
 const previousBonus=v218BonusBlock;
@@ -268,6 +269,18 @@ const previousWire=wire;
 wire=function(){
  previousWire();
  if(view!=='evaluation'||v200Eval?.step!==3)return;
+ const aggregation=restoreId=>{
+  const run=async()=>{
+   const p=priv(),ct=p?.classtime;if(!ct)throw Error('Excel fehlt.');
+   const mapping=Object.fromEntries([...document.querySelectorAll('[data-v200-map-item]')].map(e=>[e.dataset.v200MapItem,e.value]));
+   const parts=Object.fromEntries([...document.querySelectorAll('[data-v3338-parts]')].map(e=>[e.dataset.v3338Parts,e.value]));
+   const rules=Object.fromEntries([...document.querySelectorAll('[data-v210-rule]')].map(e=>[e.dataset.v210Rule,e.value]));
+   return window.SchulcockpitAggregateV3339.change({columns:v200QuestionColumns(ct),mapping,parts,rules,restoreId});
+  };
+  void v216Serial(run).catch(e=>alert('Nicht zusammengefasst: '+(e.message||e)));
+ };
+ document.querySelector('[data-v3339-merge]')?.addEventListener('click',()=>aggregation(''));
+ document.querySelectorAll('[data-v3339-restore]').forEach(b=>b.addEventListener('click',()=>aggregation(b.dataset.v3339Restore)));
  document.querySelectorAll('[data-v336-regrade]').forEach(el=>{
   el.addEventListener('change',()=>{
    const p=priv(),ct=p?.classtime;if(!ct)return;
