@@ -15,7 +15,18 @@ try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('ht
  const imported=p.scores.s1.a===1&&p.scores.s1.b===2&&p.bonusScores.s1.bonus===1;
  const open=p.scores.s2.a===undefined&&p.scores.s2.b===undefined&&!!p.groupReviewV3338.s2.a;
  const stats=SchulcockpitGradeMirrorV3320Core.summary({reports:p.roster.map(student=>({student})),analysis:an,priv:p,scoreFor:(p,id,it)=>(it.source==='classtime_bonus'?p.bonusScores:p.scores)?.[id]?.[it.id],grade:7});
- return {ui,imported,open,sourceUnchanged:JSON.stringify(parsed)===old,diagnosis:stats.pendingRows[0]?.issues[0]?.reason.includes('Sammelfrage'),done:stats.done===1};
+ const p2=structuredClone(p),an2={...an,items:[{id:'agg',label:'Aufgabe 4b',source:'classtime',regularMax:4,bonusMax:0,competencyId:'k'},items[2]]};
+ p2.classtime.mapping={agg:1,bonus:2};p2.classtime.groupPartsV3338={};
+ p2.classtime.parsed.sheets[0].rows.push(['Synthetic C','','  ']);
+ p2.classtime.detection.studentRows.push({rowIndex:6,name:'Synthetic C',row:p2.classtime.parsed.sheets[0].rows[6]});
+ p2.roster.push({id:'s3',name:'Synthetic C',rowIndex:6});
+ p2.scores={s1:{agg:4}};p2.scoreSourcesV211={s1:{agg:'excel-makeup-v300'}};p2.bonusScores={};
+ const blankAudit=v210ScoreAudit(p2,an2);
+ if(!blankAudit.ready)throw Error(blankAudit.problems.join('; '));
+ const blank=blankAudit.rows.some(r=>r.studentId==='s3'&&r.itemId==='agg'&&r.score===null);
+ v200ApplyClasstimeScores(p2,an2);
+ const blankPreserved=p2.scores.s3?.agg===undefined,makeupPreserved=p2.scores.s1.agg===4&&p2.scoreSourcesV211.s1.agg==='excel-makeup-v300';
+ return {ui,imported,open,sourceUnchanged:JSON.stringify(parsed)===old,diagnosis:stats.pendingRows[0]?.issues[0]?.reason.includes('Sammelfrage'),done:stats.done===1,blank,blankPreserved,makeupPreserved};
  }finally{v200Eval=oldEval;}})()`);
  if(!Object.values(result).every(Boolean))throw Error(JSON.stringify(result));console.log('V3338 browser: normal grouped mapping, exact import, open unresolved gap and diagnosis OK');
 }finally{ws?.close();chrome.kill('SIGTERM');await new Promise(r=>chrome.once('exit',r));await sleep(200);await rm(profile,{recursive:true,force:true});}

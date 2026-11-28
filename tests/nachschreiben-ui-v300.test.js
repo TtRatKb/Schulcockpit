@@ -57,6 +57,7 @@ const input={checked:false,disabled:true},label={hidden:true},empty={hidden:fals
 const nodes={'[data-v300-replace]':input,'[data-v3340-replace-label]':label,'[data-v3340-no-result]':empty,'[data-v3340-existing]':existing};
 const link={value:'S002',closest:()=>({querySelector:s=>nodes[s]}),addEventListener:(event,cb)=>{if(event==='change')changeListener=cb;}};
 ctx.document.querySelectorAll=selector=>selector==='[data-v300-link]'?[link]:[];
+ctx.CSS={escape:value=>String(value)}; // synthetic identifiers in the VM fixture
 ctx.wire();
 assert.equal(typeof changeListener,'function');
 link.value='S001';changeListener();
