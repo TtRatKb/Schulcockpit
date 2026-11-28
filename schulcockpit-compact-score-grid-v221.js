@@ -116,6 +116,7 @@ v200Step4=function(a,priv){return v221CompactTable(a,priv);};
 
 let v221WriteQueue=Promise.resolve();
 const v221Timers=new WeakMap();
+const v221PendingInputs=new WeakMap();
 function v221Queue(job){
   const result=v221WriteQueue.then(job);
   v221WriteQueue=result.catch(()=>{});
@@ -140,6 +141,7 @@ function v221UnlockDigital(input){
 }
 async function v221PersistInput(input){
   if(input.disabled)return true;
+  if(!input.isConnected)return false;
   const raw=input.value.trim(),previous=input.dataset.v221Saved??'';
   if(raw===previous){v221LockDigital(input);return true;}
   v221Notice('Speichere Punkte lokal …','progress');
@@ -150,7 +152,7 @@ async function v221PersistInput(input){
     input.dataset.v221Saved=raw;
     input.classList.remove('v210-error','v221-empty');
     input.classList.add(raw?'v221-filled':'v221-empty');
-    v221LockDigital(input);
+    if(input.value.trim()===raw)v221LockDigital(input);
     const a=v200Assessment(v200Eval?.assessmentId),
       summary=a?v221GridSummary(v200Eval.privateData,a.evaluationV200?.analysis||{items:[]}):null;
     v221Notice('✓ Punkte lokal gespeichert'+(summary?' · '+summary.paper+' Papier-/Bonusfelder noch offen':''),'success');
@@ -165,6 +167,22 @@ async function v221PersistInput(input){
 function v221CancelTimer(input){
   const pending=v221Timers.get(input);
   if(pending!==undefined){clearTimeout(pending);v221Timers.delete(input);}
+}
+function v221RequestSave(input){
+  v221CancelTimer(input);
+  const raw=input.value.trim(),prior=v221PendingInputs.get(input);
+  if(prior&&prior.raw===raw)return prior.promise;
+  if(!prior&&raw===(input.dataset.v221Saved??''))return Promise.resolve(true);
+  const context=v200Eval;
+  const entry={raw,promise:null};
+  entry.promise=v221Queue(async()=>{
+    if(v200Eval!==context||!input.isConnected)return false;
+    return v221PersistInput(input);
+  }).finally(()=>{
+    if(v221PendingInputs.get(input)===entry)v221PendingInputs.delete(input);
+  });
+  v221PendingInputs.set(input,entry);
+  return entry.promise;
 }
 function v221EligibleNext(inputs,origin){
   const start=inputs.indexOf(origin),len=inputs.length;
@@ -200,7 +218,7 @@ wire=function(){
         }
       });
     }
-    const save=()=>{v221CancelTimer(el);return v221Queue(()=>v221PersistInput(el));};
+    const save=()=>v221RequestSave(el);
     el.addEventListener('input',()=>{
       v221CancelTimer(el);
       if(el.readOnly||el.disabled)return;
@@ -219,14 +237,14 @@ wire=function(){
         // An imported value is never part of the normal Enter sequence.
       }else if(!await save())return;
       const next=v221EligibleNext(cells,el);
-      if(next){next.focus();next.select();}
+      if(next&&next.isConnected){next.focus({preventScroll:true});next.scrollIntoView({block:'nearest',inline:'nearest'});next.select();}
       else v221Notice('✓ Alle aktuell offenen Papier- und Bonusfelder bearbeitet. '
         +'Du kannst die Ergebnisse prüfen oder vorhandene Punkte gezielt ändern.','success');
     };
   }
   // Guard navigation against an unsaved, invalid last edit.
-  for(const button of document.querySelectorAll('[data-v200-step]')){
-    if(Number(button.dataset.v200Step)!==5)continue;
+  for(const button of document.querySelectorAll('[data-v200-step],.v214-workspace-head [data-view="evaluations"]')){
+    if(Number(button.dataset.v200Step)===4||!cells.length)continue;
     const previous=button.onclick;
     button.onclick=async e=>{
       button.disabled=true;

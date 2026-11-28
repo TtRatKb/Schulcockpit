@@ -19,7 +19,7 @@ const currentScale=()=>{
  const a=exam(),p=priv(),f=currentFile();
  return f?p?.variantGradeScalesV3310?.[f.fileKey]:a?.gradeScaleV260;
 };
-let active=null,saving=false,liveObserver=null;
+let active=null,saving=false,liveObserver=null,refreshTimer=null;
 function stats(analysis){
  const a=exam(),p=priv();
  if(!a||!p||!analysis)return null;
@@ -352,6 +352,7 @@ v214EvaluationPage=function(){
 const oldWire=wire;
 wire=function(){
  if(liveObserver){liveObserver.disconnect();liveObserver=null;}
+ if(refreshTimer!==null){clearTimeout(refreshTimer);refreshTimer=null;}
  oldWire();
  if(view!=='evaluation'||v200Eval?.step!==4||!document.querySelector('.v3320-overview'))return;
  for(const el of document.querySelectorAll('[data-v3320-edit]'))
@@ -361,9 +362,17 @@ wire=function(){
  // Observe those narrow status nodes only, never the whole document, to avoid
  // recursive refreshes or rerendering/scoll jumps.
  const targets=[...document.querySelectorAll('[data-v281-result],[data-v3316-result],#v221-save-status,#v281-status')];
- const observer=liveObserver=new MutationObserver(()=>{
-  if(view==='evaluation'&&v200Eval?.step===4&&!active)
-   refresh(stats(currentAnalysis()),false);
+ const observer=liveObserver=new MutationObserver(records=>{
+  if(view!=='evaluation'||v200Eval?.step!==4||active)return;
+  if(!records.some(r=>{const node=r.target.nodeType===3?r.target.parentElement:r.target;
+   return !node?.closest?.('[data-kind="progress"]');}))return;
+  if(refreshTimer!==null)clearTimeout(refreshTimer);
+  const context=v200Eval;
+  refreshTimer=setTimeout(()=>{
+   refreshTimer=null;
+   if(v200Eval===context&&view==='evaluation'&&v200Eval?.step===4&&!active)
+    refresh(stats(currentAnalysis()),false);
+  },250);
  });
  for(const node of targets)observer.observe(node,{childList:true,characterData:true,subtree:true});
 // Participation changes are handled by the existing page rerender.
