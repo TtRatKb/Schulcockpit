@@ -210,11 +210,13 @@ async function saveRow(sid,focus){
  if(current()!==f.key||data()!==p)throw Error('Die Korrekturansicht hat sich verändert. Bitte erneut prüfen.');
  await v200PrivatePut(next);
  if(v200Eval?.assessmentId===exam()?.id)v200Eval.privateData=next;
- for(const el of nodes.scores){el.dataset.v3316Saved=el.value.trim();el.classList.remove('v210-error','v221-empty');
+ for(const el of nodes.scores){
+  const itemId=el.dataset.v3316Score.slice(sid.length+1),saved=String(marks[itemId]??'').trim();
+  el.dataset.v3316Saved=saved;el.classList.remove('v210-error','v221-empty');
   el.classList.add(el.value.trim()?'v221-filled':'v221-empty');
-  if(el.dataset.v221Digital==='1'){el.readOnly=true;el.classList.remove('v221-unlocked');}
+  if(el.dataset.v221Digital==='1'&&el.value.trim()===saved){el.readOnly=true;el.classList.remove('v221-unlocked');}
  }
- for(const el of nodes.bonus)el.dataset.v3316Saved=el.value;
+ for(const el of nodes.bonus)el.dataset.v3316Saved=String(bonuses[el.dataset.v3316Part.slice(sid.length+1)]??'');
  const r=v200StudentReport(next,rubric,st);
  const output=[...document.querySelectorAll('[data-v3316-result]')].find(el=>el.dataset.v3316Result===sid);
  if(output)output.textContent=core.summary(r);
@@ -292,17 +294,21 @@ wire=function(){
     cancelTimer(input);void enqueue(()=>saveRow(sid,input)).catch(e=>warnError(e,input));
    }else if(input.dataset.v221Digital==='1'){input.readOnly=true;input.classList.remove('v221-unlocked');}
   });
+  let entering=false;
   input.addEventListener('keydown',async e=>{
-   if(e.key!=='Enter')return;
+   if(e.key!=='Enter'||e.isComposing)return;
    e.preventDefault();cancelTimer(input);
+   if(entering)return;entering=true;
    try{
     await enqueue(()=>saveRow(sid,input));
+    if(input.value.trim()!==input.dataset.v3316Saved)await enqueue(()=>saveRow(sid,input));
+    if(!input.isConnected||document.activeElement!==input)return;
     const candidates=availableScores(),idx=candidates.indexOf(input);
     const next=candidates.slice(idx+1).concat(candidates.slice(0,idx)).find(el=>
       !el.disabled&&el.dataset.v221Digital!=='1'&&el.value.trim()==='');
     if(next){next.focus();next.select();}
     else notice('✓ Alle aktuell offenen Papier- und Bonusfelder bearbeitet.','success');
-   }catch(err){warnError(err,input);}
+   }catch(err){warnError(err,input);}finally{entering=false;}
   });
  }
  for(const input of document.querySelectorAll('[data-v3316-part]'))bindBonusChoice(input);

@@ -150,7 +150,8 @@ async function v221PersistInput(input){
     input.dataset.v221Saved=raw;
     input.classList.remove('v210-error','v221-empty');
     input.classList.add(raw?'v221-filled':'v221-empty');
-    v221LockDigital(input);
+    // Do not lock a digital field if a second edit was made during the write.
+    if(input.value.trim()===raw)v221LockDigital(input);
     const a=v200Assessment(v200Eval?.assessmentId),
       summary=a?v221GridSummary(v200Eval.privateData,a.evaluationV200?.analysis||{items:[]}):null;
     v221Notice('✓ Punkte lokal gespeichert'+(summary?' · '+summary.paper+' Papier-/Bonusfelder noch offen':''),'success');
@@ -200,7 +201,25 @@ wire=function(){
         }
       });
     }
-    const save=()=>{v221CancelTimer(el);return v221Queue(()=>v221PersistInput(el));};
+    let pendingSave=null,queuedValue=null,entering=false;
+    const save=()=>{
+      v221CancelTimer(el);
+      const value=el.value.trim();
+      // Enter, change, blur and the autosave timer can all request the
+      // same write. Reuse the pending promise instead of queueing it again.
+      if(pendingSave&&queuedValue===value)return pendingSave;
+      if(!pendingSave&&value===el.dataset.v221Saved){
+        v221LockDigital(el);
+        const status=document.getElementById('v221-save-status');
+        if(status?.dataset.kind==='progress')v221Notice('✓ Keine ungespeicherte Änderung in diesem Feld.','note');
+        return Promise.resolve(true);
+      }
+      queuedValue=value;
+      const task=v221Queue(()=>v221PersistInput(el));
+      pendingSave=task;
+      void task.finally(()=>{if(pendingSave===task){pendingSave=null;queuedValue=null;}}).catch(()=>{});
+      return task;
+    };
     el.addEventListener('input',()=>{
       v221CancelTimer(el);
       if(el.readOnly||el.disabled)return;
@@ -213,15 +232,21 @@ wire=function(){
       else v221LockDigital(el);
     });
     el.onkeydown=async event=>{
-      if(event.key!=='Enter')return;
+      if(event.key!=='Enter'||event.isComposing)return;
       event.preventDefault();
-      if(el.dataset.v221Digital==='1'&&el.readOnly){
-        // An imported value is never part of the normal Enter sequence.
-      }else if(!await save())return;
-      const next=v221EligibleNext(cells,el);
-      if(next){next.focus();next.select();}
-      else v221Notice('✓ Alle aktuell offenen Papier- und Bonusfelder bearbeitet. '
-        +'Du kannst die Ergebnisse prüfen oder vorhandene Punkte gezielt ändern.','success');
+      if(entering)return;
+      entering=true;
+      try{
+        if(!(el.dataset.v221Digital==='1'&&el.readOnly)&&!await save())return;
+        // If the user typed again during a pending write, commit that edit
+        // before moving on. Never steal focus after an explicit mouse move.
+        if(!el.readOnly&&el.value.trim()!==el.dataset.v221Saved&&!await save())return;
+        if(!el.isConnected||document.activeElement!==el)return;
+        const next=v221EligibleNext(cells.filter(input=>input.isConnected),el);
+        if(next){next.focus();next.select();}
+        else v221Notice('✓ Alle aktuell offenen Papier- und Bonusfelder bearbeitet. '
+          +'Du kannst die Ergebnisse prüfen oder vorhandene Punkte gezielt ändern.','success');
+      }finally{entering=false;}
     };
   }
   // Guard navigation against an unsaved, invalid last edit.
