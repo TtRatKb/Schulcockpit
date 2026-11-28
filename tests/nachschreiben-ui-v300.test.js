@@ -49,3 +49,21 @@ assert.equal(ctx.v200StudentReport(priv,normal,priv.roster[1]).from,'A1');
 assert.equal(ctx.v210CalculationDetail(priv,normal,priv.roster[0]),'F1');
 assert.equal(ctx.window.SchulcockpitMakeupsV300.analysisFor('inclusion'),inclusion);
 console.log('Assessment UI: precorrection, multiple imports, variant-specific reports and safe graded views OK.');
+
+// A change of the linked person must update the checkbox in place, without
+// rerendering or losing manually chosen question mappings.
+let changeListener;
+const input={checked:false,disabled:true},label={hidden:true},empty={hidden:false,textContent:''},existing={hidden:true};
+const nodes={'[data-v300-replace]':input,'[data-v3340-replace-label]':label,'[data-v3340-no-result]':empty,'[data-v3340-existing]':existing};
+const link={value:'S002',closest:()=>({querySelector:s=>nodes[s]}),addEventListener:(event,cb)=>{if(event==='change')changeListener=cb;}};
+ctx.document.querySelectorAll=selector=>selector==='[data-v300-link]'?[link]:[];
+ctx.CSS={escape:value=>String(value)}; // synthetic identifiers in the VM fixture
+ctx.wire();
+assert.equal(typeof changeListener,'function');
+link.value='S001';changeListener();
+assert.equal(input.disabled,false);assert.equal(label.hidden,false);assert.equal(empty.hidden,true);
+input.checked=true;link.value='S002';changeListener();
+assert.equal(input.checked,false);assert.equal(input.disabled,true);assert.equal(label.hidden,true);
+assert.match(empty.textContent,/Ergebnis ergänzen/);
+link.value='';changeListener();assert.match(empty.textContent,/Zuerst ein Kind/);
+console.log('V3340: changing the linked student updates replacement controls immediately.');

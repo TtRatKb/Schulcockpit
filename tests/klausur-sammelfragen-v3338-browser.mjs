@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';import {mkdtemp,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),port=19338,profile=await mkdtemp(join(tmpdir(),'sc-v3338-')),chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-gpu','--remote-debugging-port='+port,'--remote-allow-origins=*','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});let ws,id=0;const pending=new Map(),send=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));}),evaluate=async expression=>{const r=(await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})).result;if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
-try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:'+port+'/json')).json()).find(x=>x.type==='page');}catch{}await sleep(100);}ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}};await send('Runtime.enable');await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});for(let i=0;i<200&&!await evaluate("typeof SchulcockpitGroupedV3338==='object'&&typeof SchulcockpitGradeMirrorV3320Core==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.39')");i++)await sleep(100);
+try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:'+port+'/json')).json()).find(x=>x.type==='page');}catch{}await sleep(100);}ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}};await send('Runtime.enable');await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});for(let i=0;i<200&&!await evaluate("typeof SchulcockpitGroupedV3338==='object'&&typeof SchulcockpitGradeMirrorV3320Core==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.40')");i++)await sleep(100);
  const result=await evaluate(`(()=>{const oldEval=v200Eval;try{
  const items=[{id:'a',label:'Aufgabe 4b a',source:'classtime',regularMax:2,bonusMax:0,competencyId:'k'},{id:'b',label:'Aufgabe 4b b',source:'classtime',regularMax:2,bonusMax:0,competencyId:'k'},{id:'bonus',label:'Aufgabe 4b c',source:'classtime_bonus',regularMax:0,bonusMax:2,competencyId:'k'}];
  const an={items,competencies:[{id:'k',text:'Synthetischer Nachweis'}],thresholds:{}};
@@ -15,7 +15,18 @@ try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('ht
  const imported=p.scores.s1.a===1&&p.scores.s1.b===2&&p.bonusScores.s1.bonus===1;
  const open=p.scores.s2.a===undefined&&p.scores.s2.b===undefined&&!!p.groupReviewV3338.s2.a;
  const stats=SchulcockpitGradeMirrorV3320Core.summary({reports:p.roster.map(student=>({student})),analysis:an,priv:p,scoreFor:(p,id,it)=>(it.source==='classtime_bonus'?p.bonusScores:p.scores)?.[id]?.[it.id],grade:7});
- return {ui,imported,open,sourceUnchanged:JSON.stringify(parsed)===old,diagnosis:stats.pendingRows[0]?.issues[0]?.reason.includes('Sammelfrage'),done:stats.done===1};
+ const p2=structuredClone(p),an2={...an,items:[{id:'agg',label:'Aufgabe 4b',source:'classtime',regularMax:4,bonusMax:0,competencyId:'k'},items[2]]};
+ p2.classtime.mapping={agg:1,bonus:2};p2.classtime.groupPartsV3338={};
+ p2.classtime.parsed.sheets[0].rows.push(['Synthetic C','','  ']);
+ p2.classtime.detection.studentRows.push({rowIndex:6,name:'Synthetic C',row:p2.classtime.parsed.sheets[0].rows[6]});
+ p2.roster.push({id:'s3',name:'Synthetic C',rowIndex:6});
+ p2.scores={s1:{agg:4}};p2.scoreSourcesV211={s1:{agg:'excel-makeup-v300'}};p2.bonusScores={};
+ const blankAudit=v210ScoreAudit(p2,an2);
+ if(!blankAudit.ready)throw Error(blankAudit.problems.join('; '));
+ const blank=blankAudit.rows.some(r=>r.studentId==='s3'&&r.itemId==='agg'&&r.score===null);
+ v200ApplyClasstimeScores(p2,an2);
+ const blankPreserved=p2.scores.s3?.agg===undefined,makeupPreserved=p2.scores.s1.agg===4&&p2.scoreSourcesV211.s1.agg==='excel-makeup-v300';
+ return {ui,imported,open,sourceUnchanged:JSON.stringify(parsed)===old,diagnosis:stats.pendingRows[0]?.issues[0]?.reason.includes('Sammelfrage'),done:stats.done===1,blank,blankPreserved,makeupPreserved};
  }finally{v200Eval=oldEval;}})()`);
  if(!Object.values(result).every(Boolean))throw Error(JSON.stringify(result));console.log('V3338 browser: normal grouped mapping, exact import, open unresolved gap and diagnosis OK');
 }finally{ws?.close();chrome.kill('SIGTERM');await new Promise(r=>chrome.once('exit',r));await sleep(200);await rm(profile,{recursive:true,force:true});}

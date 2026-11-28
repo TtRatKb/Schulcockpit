@@ -114,6 +114,8 @@ function v210ScoreAudit(priv,an,mappingOverride=null,ruleOverride=null){
       continue;
     }
     const row=sh.rows[stu.rowIndex]||[];
+    const questionColumns=[...columns.values()];
+    const emptySession=questionColumns.length>0&&questionColumns.every(c=>row[c.index]===null||row[c.index]===undefined||String(row[c.index]).trim()==='');
     for(const item of (an?.items||[]).filter(it=>it.source==='classtime')){
       const cidx=map[item.id],col=columns.get(Number(cidx));
       if(cidx===undefined||cidx===null||cidx===''||!col){
@@ -126,7 +128,7 @@ function v210ScoreAudit(priv,an,mappingOverride=null,ruleOverride=null){
         continue;
       }
       const policy=['original','binary','quarter'].includes(rules[col.label])?rules[col.label]:'original',
-        original=row[Number(cidx)],res=v210PolicyScore(original,mx,policy);
+        original=row[Number(cidx)],res=emptySession?{value:null,problem:'Keine Punkte in dieser Session; Ergebnis noch offen'}:v210PolicyScore(original,mx,policy);
       rows.push({studentId:stu.id,studentName:stu.name,itemId:item.id,question:col.label,
         original:original??'',score:res.value,problem:res.problem||'',changed:!!res.changed,unusual:!!res.unusual,unanswered:!!res.unanswered,
         max:mx,policy});

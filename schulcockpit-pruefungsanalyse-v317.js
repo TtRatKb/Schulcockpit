@@ -47,11 +47,7 @@ function analysisForVariant(kind,priv=currentPrivate(),a=currentExam()){
  const key=String(kind).slice(PREFIX.length);
  return specialFiles(a).some(f=>f.fileKey===key)?priv?.variantAnalysesV317?.[key]||null:null;
 }
-function hasResults(priv,id){
- return ['scores','paperScores','bonusScores'].some(k=>
-  Object.values(priv?.[k]?.[id]||{}).some(v=>v!==null&&v!==undefined&&v!==''))
-  ||!!priv?.gradesV260?.[id]||!!Object.keys(priv?.gradingOverridesV267?.[id]||{}).length;
-}
+function hasResults(priv,id){return core.hasProtectedResult(priv,id);}
 function classPersonId(priv,student){
  if(!student)return '';
  const clsRecord=typeof v235Current==='function'?v235Current():null;

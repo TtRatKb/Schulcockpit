@@ -71,6 +71,21 @@ function isScore(n,max){
  if(!Number.isFinite(value)||value<0||value>max+1e-9)throw Error('Punkte '+text+' außerhalb 0–'+max);
  return value;
 }
+// A roster entry, null, empty string and whitespace are not existing results.
+// Nonempty malformed values are protected too: don't silently overwrite them.
+function hasStoredPoint(v){return v!==null&&v!==undefined&&!(typeof v==='string'&&v.trim()==='');}
+function hasMarks(priv,id){
+ return !!id&&['scores','paperScores','bonusScores'].some(k=>
+  Object.values(priv?.[k]?.[id]||{}).some(hasStoredPoint));
+}
+function hasProtectedResult(priv,id){
+ return hasMarks(priv,id)||!!id&&(hasStoredPoint(priv?.gradesV260?.[id])||
+  Object.keys(priv?.gradingOverridesV267?.[id]||{}).length>0);
+}
+function samePoint(a,b){
+ if(!hasStoredPoint(a)||!hasStoredPoint(b))return false;
+ try{return isScore(a,Infinity)===isScore(b,Infinity);}catch{return false;}
+}
 function evaluate({batch,analysis,roster,linked,mapping,current,variant='standard',replacement=[],groupParts=batch?.groupPartsV3338||{}}){
  if(!batch||!analysis?.items?.length||!batch.det||!batch.parsed)throw Error('Prüfungsanalyse oder Excel-Vorschau fehlt.');
  const cols=columns(batch.parsed,batch.det),byIndex=new Map(cols.map(c=>[String(c.index),c]));
@@ -108,15 +123,14 @@ function evaluate({batch,analysis,roster,linked,mapping,current,variant='standar
    else{(x.source==='classtime_bonus'?bonusMarks:marks)[x.itemId]=x.score;valid++;}
   }
   if(!valid&&!Object.keys(groupReview).length)throw Error('In einer ausgewählten Zeile fehlen alle bewertbaren Classtime-Punkte.');
-  const existing=['scores','paperScores','bonusScores'].some(k=>
-    Object.values(current?.[k]?.[sid]||{}).some(v=>v!==undefined&&v!==null&&v!==''));
+  const existing=hasProtectedResult(current,sid);
   const active=current?.activeVariantV300?.[sid]||'standard';
   const wantsReplacement=replacing.has(sid);
   if(existing&&!wantsReplacement){
    const conflicts=[
     ...Object.entries(marks).map(([k,v])=>[current?.scores?.[sid]?.[k],v]),
     ...Object.entries(bonusMarks).map(([k,v])=>[current?.bonusScores?.[sid]?.[k],v])
-   ].filter(([prior,v])=>prior!==undefined&&prior!==null&&Number(prior)!==Number(v));
+   ].filter(([prior,v])=>hasStoredPoint(prior)&&!samePoint(prior,v));
    if(active!==variant||conflicts.length)
     throw Error('Für '+student.name+' existieren bereits Ergebnisse. Zuerst „Bisherige Arbeit ersetzen“ aktivieren.');
   }
@@ -162,7 +176,7 @@ function apply(priv,proposal,source){
    next.bonusOriginsV213[id]={...previousBonusOrigins};
    for(const [key,value] of Object.entries(bonuses)){
     if(!student.replace&&previousBonusOrigins[key]==='manual'&&
-      previousBonus[key]!==undefined&&Number(previousBonus[key])===Number(value))continue;
+      samePoint(previousBonus[key],value))continue;
     next.bonusOriginsV213[id][key]='excel-makeup-v300';
    }
   }
@@ -170,7 +184,7 @@ function apply(priv,proposal,source){
   for(const key of Object.keys(student.marks)){
    // Reimporting an equal digital value does not undo a manual correction.
    if(!student.replace&&previousOrigins[key]==='manual'&&
-     previousScores[key]!==undefined&&Number(previousScores[key])===Number(student.marks[key]))
+     samePoint(previousScores[key],student.marks[key]))
     continue;
    next.scoreSourcesV211[id][key]='excel-makeup-v300';
   }
@@ -186,6 +200,6 @@ function apply(priv,proposal,source){
    {...b,importedAt:new Date().toISOString(),importedStudents:proposal.chosen.map(x=>x.studentId)}:b);
  return next;
 }
-return {norm,signature,proposals,columns,autoMap,importableItem,itemMax,evaluate,backupStudent,apply,isScore};
+return {norm,signature,proposals,columns,autoMap,importableItem,itemMax,evaluate,backupStudent,apply,isScore,hasStoredPoint,hasMarks,hasProtectedResult,samePoint};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_MAKEUP_BATCH_V300;
