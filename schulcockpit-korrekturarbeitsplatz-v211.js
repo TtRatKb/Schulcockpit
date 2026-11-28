@@ -46,7 +46,7 @@ v200ApplyClasstimeScores=function(priv,an){
     scores[r.studentId]=scores[r.studentId]||{};
     origins[r.studentId]=origins[r.studentId]||{};
     const previous=scores[r.studentId][r.itemId],origin=origins[r.studentId][r.itemId];
-    if(origin==='manual')continue;
+    if(origin==='manual'||origin==='excel-makeup-v300')continue; // Never undo a confirmed later session when reapplying the first Excel.
     if(r.score===null){
       if(previous!==undefined&&previous!==null&&origin!=='excel')continue;
       delete scores[r.studentId][r.itemId];origins[r.studentId][r.itemId]='unresolved';

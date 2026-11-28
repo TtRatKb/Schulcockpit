@@ -135,3 +135,23 @@ assert.equal(equalAfter.bonusOriginsV213.S002['spec-4b'],'manual',
  'equal manual bonus and its provenance remain protected');
 
 console.log('Private makeup batches: exact Q maxima, explicit replacement, old attempt archive, original/classmates safe.');
+
+const blank={assessmentId:'synthetic-empty',roster,scores:{S001:{'item-one':'','item-two':null},S002:{'item-one':0}},bonusScores:{S001:{'bonus':'  '}},paperScores:{S001:{p:undefined}}};
+const blankBefore=structuredClone(blank);
+assert.equal(core.hasMarks(blank,'S001'),false);
+assert.equal(core.hasMarks(blank,'S002'),true);
+const fill=core.evaluate({batch,analysis:an,roster,linked:{4:'S001'},mapping,current:blank});
+assert.equal(fill.chosen[0].replace,false);
+const filled=core.apply(blank,fill,{id:'batch-1'});
+assert.deepEqual(filled.scores.S001,{'item-one':2,'item-two':1});
+assert.equal(filled.scores.S002['item-one'],0);
+assert.equal(filled.examAttemptsV300.S001,undefined);
+assert.deepEqual(blank,blankBefore);
+const partial={...blank,scores:{S001:{'item-one':2,'item-two':''}}};
+assert.equal(core.evaluate({batch,analysis:an,roster,linked:{4:'S001'},mapping,current:partial}).chosen[0].replace,false);
+assert.throws(()=>core.evaluate({batch,analysis:an,roster,linked:{5:'S002'},mapping,current:blank}),/Bisherige Arbeit ersetzen/);
+assert.equal(core.hasProtectedResult({...blank,gradesV260:{S001:'3'}},'S001'),true);
+assert.equal(core.samePoint('',0),false);
+assert.equal(core.samePoint('0,5',0.5),true);
+assert.equal(core.samePoint(false,0),false);
+console.log('V3340: blank roster placeholders fill directly; actual zero and previous marks remain protected.');

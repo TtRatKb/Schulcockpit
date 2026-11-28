@@ -126,13 +126,13 @@ function batchCard(b){
  '<div class="v210-scroll"><table class="v210-grid"><thead><tr><th>Excel-Name</th>'+
  '<th>Kind aus der vorhandenen Klassenarbeitsliste</th><th>Bisheriges Ergebnis ersetzen?</th></tr></thead><tbody>'+
  rows.map(r=>{
-  const sid=linked[r.rowIndex]||'',hasExisting=sid&&['scores','paperScores','bonusScores'].some(k=>
-   Object.values(p[k]?.[sid]||{}).some(v=>v!==null&&v!==undefined&&v!==''));
+  const sid=linked[r.rowIndex]||'',hasExisting=core.hasProtectedResult(p,sid);
   return '<tr><td>'+esc(r.name)+'</td><td><select data-v300-link="'+esc(b.id+'|'+r.rowIndex)+'">'+
    options(optionsStudents,sid)+'</select></td><td>'+
-   (hasExisting?'<label><input type="checkbox" data-v300-replace="'+esc(b.id+'|'+r.rowIndex)+'" '+
-    (replacement.has(sid)?'checked':'')+'> Bisherige Arbeit archivieren und ersetzen</label>':
-   '<small>Keine vorhandenen Punkte zu ersetzen</small>')+'</td></tr>';
+   '<label data-v3340-replace-label '+(hasExisting?'':'hidden')+'><input type="checkbox" data-v300-replace="'+esc(b.id+'|'+r.rowIndex)+'" '+
+    (hasExisting&&replacement.has(sid)?'checked ':'')+(hasExisting?'':'disabled')+'> Bisherige Arbeit archivieren und ersetzen</label>'+
+   '<small data-v3340-no-result '+(hasExisting?'hidden':'')+'>'+(sid?'Keine vorhandenen Punkte zu ersetzen – Ergebnis ergänzen':'Zuerst ein Kind auswählen')+'</small>'+
+   '<small data-v3340-existing '+(hasExisting?'':'hidden')+'>Vorhandene Punkte (auch 0), Note oder individuelle Regeln sind geschützt. Nur bei einer tatsächlich zu ersetzenden Arbeit ankreuzen.</small></td></tr>';
  }).join('')+'</tbody></table></div>'+
  (source?'<h4>Aufgaben den Q-Spalten zuordnen</h4>'+
  '<p class="microcopy">Das Punktemaximum muss für jede Aufgabe genau übereinstimmen. '+
@@ -149,6 +149,17 @@ function batchCard(b){
  '<button class="primary" data-v300-commit="'+esc(b.id)+'" '+(!source?'disabled':'')+
  '>Geprüfte Nachschreibepunkte übernehmen →</button></div></div></details>';
 }
+function refreshReplacement(select){
+ const row=select.closest('tr'),sid=select.value;
+ if(!row)return;
+ const input=row.querySelector('[data-v300-replace]'),label=row.querySelector('[data-v3340-replace-label]'),
+  empty=row.querySelector('[data-v3340-no-result]'),existing=row.querySelector('[data-v3340-existing]');
+ const protectedResult=core.hasProtectedResult(privateData(),sid);
+ if(input){input.checked=false;input.disabled=!protectedResult;}
+ if(label)label.hidden=!protectedResult;
+ if(empty){empty.hidden=protectedResult;empty.textContent=sid?'Keine vorhandenen Punkte zu ersetzen – Ergebnis ergänzen':'Zuerst ein Kind auswählen';}
+ if(existing)existing.hidden=!protectedResult;
+}
 function collect(b){
  const read=(attr)=>[...document.querySelectorAll('['+attr+']')].filter(x=>
    x.dataset[attr.replace(/^data-/,'').replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]?.startsWith(b.id+'|'));
@@ -159,7 +170,8 @@ function collect(b){
   // Even an explicit empty selection must persist, so an earlier exact-name
   // suggestion cannot silently reselect a child on the next render.
   linked[r.rowIndex]=sid;
-  if(sid&&$('[data-v300-replace="'+CSS.escape(key)+'"]')?.checked)replacements.add(sid);
+  const replace=$('[data-v300-replace="'+CSS.escape(key)+'"]');
+  if(sid&&core.hasProtectedResult(privateData(),sid)&&replace?.checked&&!replace.disabled)replacements.add(sid);
  }
  const an=analysisFor(b.variantV300||'standard');
  for(const it of an?.items||[]){
@@ -321,6 +333,7 @@ wire=function(){
   void loadFiles(files).catch(err=>{message='Fehler: '+(err.message||err);render();})
    .finally(()=>busy=false);
  });
+ document.querySelectorAll('[data-v300-link]').forEach(select=>select.addEventListener('change',()=>refreshReplacement(select)));
  document.querySelectorAll('[data-v300-variant]').forEach(select=>select.onchange=async()=>{
   const current=privateData(),b=current?.makeupBatchesV300?.find(b=>b.id===select.dataset.v300Variant);
   if(!b||b.importedAt)return;

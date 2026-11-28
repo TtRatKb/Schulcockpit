@@ -7,12 +7,8 @@ const REASONS=['unknown','makeup','not_participating','paper_pending'];
 function norm(value){
  return String(value||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('de-DE');
 }
-function hasMarks(priv,studentId){
- if(!studentId)return false;
- return ['scores','paperScores','bonusScores'].some(field=>
-  Object.values(priv?.[field]?.[studentId]||{}).some(value=>
-   value!==null&&value!==undefined&&value!==''));
-}
+const makeup=typeof module!=='undefined'&&module.exports?require('./schulcockpit-nachschreiben-v300-core.js'):SC_MAKEUP_BATCH_V300;
+function hasMarks(priv,studentId){return makeup.hasMarks(priv,studentId);}
 function reconcile(members,priv){
  const enrolled=Array.isArray(members)?members:[],exam=priv?.roster||[];
  const memberIds=new Set(enrolled.map(s=>s.id));
@@ -111,7 +107,7 @@ function prepareEntries(summary){
 }
 function newOnlyLinks(proposals,priv){
  return Object.fromEntries((proposals||[]).map(row=>
-  [row.rowIndex,row.studentId&&!hasMarks(priv,row.studentId)?row.studentId:'']));
+  [row.rowIndex,row.studentId&&!makeup.hasProtectedResult(priv,row.studentId)?row.studentId:'']));
 }
 const api={REASONS,norm,hasMarks,reconcile,reviewGroups,normalizeReason,prepareEntries,newOnlyLinks};
 root.SchulcockpitMakeupRosterV335=api;
