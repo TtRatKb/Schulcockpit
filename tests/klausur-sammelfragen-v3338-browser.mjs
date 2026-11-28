@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';import {mkdtemp,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),port=19338,profile=await mkdtemp(join(tmpdir(),'sc-v3338-')),chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-gpu','--remote-debugging-port='+port,'--remote-allow-origins=*','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});let ws,id=0;const pending=new Map(),send=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));}),evaluate=async expression=>{const r=(await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})).result;if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
-try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:'+port+'/json')).json()).find(x=>x.type==='page');}catch{}await sleep(100);}ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}};await send('Runtime.enable');await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});for(let i=0;i<200&&!await evaluate("typeof SchulcockpitGroupedV3338==='object'&&typeof SchulcockpitGradeMirrorV3320Core==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.41')");i++)await sleep(100);
+try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:'+port+'/json')).json()).find(x=>x.type==='page');}catch{}await sleep(100);}ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}};await send('Runtime.enable');await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});for(let i=0;i<200&&!await evaluate("typeof SchulcockpitGroupedV3338==='object'&&typeof SchulcockpitGradeMirrorV3320Core==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.42')");i++)await sleep(100);
  const result=await evaluate(`(()=>{const oldEval=v200Eval;try{
  const items=[{id:'a',label:'Aufgabe 4b a',source:'classtime',regularMax:2,bonusMax:0,competencyId:'k'},{id:'b',label:'Aufgabe 4b b',source:'classtime',regularMax:2,bonusMax:0,competencyId:'k'},{id:'bonus',label:'Aufgabe 4b c',source:'classtime_bonus',regularMax:0,bonusMax:2,competencyId:'k'}];
  const an={items,competencies:[{id:'k',text:'Synthetischer Nachweis'}],thresholds:{}};
@@ -43,4 +43,39 @@ try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('ht
  return {ui,imported,open,sourceUnchanged:JSON.stringify(parsed)===old,diagnosis:stats.pendingRows[0]?.issues[0]?.reason.includes('Sammelfrage'),done:stats.done===1,blank,blankPreserved,makeupPreserved,compact,noOrdinaryWarning,cellWarnings,noRepeatedList,cleared};
  }finally{v200Eval=oldEval;}})()`);
  if(!Object.values(result).every(Boolean))throw Error(JSON.stringify(result));console.log('V3338 browser: normal grouped mapping, exact import, open unresolved gap and diagnosis OK');
+ const keyboard=await evaluate(`(async()=>{
+ const prior=structuredClone(state),oldView=view,oldModal=modal,oldEval=v200Eval;
+ const pause=ms=>new Promise(r=>setTimeout(r,ms)),eid='synthetic-v3342',cid='synthetic-class-v3342';
+ try{
+  state.classes.push({id:cid,name:'5z',subject:'Mathematik',students:26});
+  const items=[{id:'digital',label:'A1',source:'classtime',regularMax:2,bonusMax:0,competencyId:'k'},...Array.from({length:16},(_,i)=>({id:'p'+i,label:'Papier '+i,source:'paper',regularMax:3,bonusMax:0,competencyId:'k'}))];
+  const a={id:eid,classId:cid,title:'Synthetischer Tastaturtest',type:'Klassenarbeit',date:'2026-11-20',evaluationV200:{schema:1,analysis:{schema:'schulcockpit.assessment-analysis.v1',items,competencies:[{id:'k',text:'Test'}],thresholds:{reachedMinPct:70,partialMinPct:60}}}};
+  state.assessments.push(a);
+  const roster=Array.from({length:26},(_,i)=>({id:'s'+i,name:'Synthetic '+i})),scores=Object.fromEntries(roster.map(s=>[s.id,{digital:2}]));
+  await v200PrivatePut({assessmentId:eid,roster,scores,paperScores:{s0:{p1:1}},bonusScores:{}});
+  await v200OpenEval(eid);v200Eval.step=4;render();
+  const first=document.querySelector('[data-v210-grid-score="s0|p0"]'),next=document.querySelector('[data-v210-grid-score="s0|p2"]');
+  if(!first||!next)throw Error('Punktefelder fehlen');
+  first.focus();
+  const focused=document.activeElement===first&&getComputedStyle(first).outlineStyle==='solid';
+  const originalTask=document.querySelector('[data-v3338-tasks] details');
+  first.value='2,5';first.dispatchEvent(new Event('input',{bubbles:true}));
+  await pause(30);
+  const notRebuilt=document.querySelector('[data-v3338-tasks] details')===originalTask;
+  first.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  for(let i=0;i<150&&document.activeElement!==next;i++)await pause(20);
+  const advanced=document.activeElement===next;
+  const stored=(await v200PrivateGet(eid)).paperScores.s0;
+  const committed=stored.p0===2.5&&stored.p1===1;
+  next.value='9';next.dispatchEvent(new Event('input',{bubbles:true}));next.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  for(let i=0;i<150&&!next.classList.contains('v210-error');i++)await pause(20);
+  const invalidStayed=document.activeElement===next&&next.classList.contains('v210-error')&&(await v200PrivateGet(eid)).paperScores.s0.p2===undefined;
+  next.value='0';next.dispatchEvent(new Event('input',{bubbles:true}));next.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  const third=document.querySelector('[data-v210-grid-score="s0|p3"]');
+  for(let i=0;i<150&&document.activeElement!==third;i++)await pause(20);
+  const zero= document.activeElement===third&&(await v200PrivateGet(eid)).paperScores.s0.p2===0;
+  return {focused,notRebuilt,advanced,committed,invalidStayed,zero};
+ }finally{state=prior;view=oldView;modal=oldModal;v200Eval=oldEval;render();}
+ })()`);
+ if(!Object.values(keyboard).every(Boolean))throw Error('V3342 keyboard '+JSON.stringify(keyboard));console.log('V3342 browser: 26×17 matrix, visible focus, input not rebuilding statistics, Enter saves and skips filled, invalid stays, zero saved');
 }finally{ws?.close();chrome.kill('SIGTERM');await new Promise(r=>chrome.once('exit',r));await sleep(200);await rm(profile,{recursive:true,force:true});}
