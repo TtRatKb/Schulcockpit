@@ -65,11 +65,11 @@ function issuesFor(analysis,priv,id,scoreFor){
  for(const item of analysis?.items||[]){
   const c=changes[item.id]||{},label=item.label||item.id,mx=max(item),raw=scoreNumber(scoreFor(priv,id,item));
   if(c.mode==='exclude')continue;
-  const add=(reason,field='score')=>issues.push({itemId:item.id,label,reason,field});
+  const add=(reason,field='score',type='problem')=>issues.push({itemId:item.id,label,reason,field,type});
   if(!(mx>0)){add('Maximalpunkte fehlen oder sind ungültig.');continue;}
   if(raw===null){
    const grouped=priv?.groupReviewV3338?.[id]?.[item.id];
-   add(grouped?'Sammelfrage '+grouped.question+': '+grouped.message:'Punktwert fehlt (auch 0 muss ausdrücklich gespeichert sein).');continue;
+   add(grouped?'Sammelfrage '+grouped.question+': '+grouped.message:'Punktwert fehlt (auch 0 muss ausdrücklich gespeichert sein).','score',grouped?'problem':'open');continue;
   }
   if(!Number.isFinite(raw)||raw<0||raw>mx+1e-9){add('Punktwert ungültig; erlaubt sind 0 bis '+fmt(mx)+' Punkte.');continue;}
   if(mode(item)==='partial'&&c.mode!=='bonus'){
@@ -154,7 +154,7 @@ function summary({reports,analysis,priv,scale,scoreFor,grade,variant='standard'}
   provisional:!!(pending||awaiting||unassigned),awaiting,unassigned,pendingRows,excludedRows,
   tasks:taskAnalysis(analysis,priv,eligibleIds,scoreFor),scale:selected,scaleStored:actualScale,close};
 }
-const api={DEFAULT_SCALE,mode,max,rule,effectiveScale,summary,fmt};
+const api={DEFAULT_SCALE,mode,max,rule,effectiveScale,summary,fmt,isActionableIssue:i=>i?.type!=='open'};
 root.SchulcockpitGradeMirrorV3320Core=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

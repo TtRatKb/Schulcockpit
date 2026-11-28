@@ -33,8 +33,12 @@ function percent(value){return Number(value).toLocaleString('de-DE',{maximumFrac
 function decimal(value){return value===null?'–':Number(value).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:2});}
 function diagnosticMarkup(result){
  const names=new Map((priv()?.roster||[]).map(s=>[s.id,s.name]));
- return (result.pendingRows?.length?'<details open class="v3338-diagnose"><summary><strong>'+result.pending+' unvollständige Arbeiten – Ursachen anzeigen</strong></summary>'+
- result.pendingRows.map(r=>'<div class="v3338-diagnostic-row"><strong>'+safe(names.get(r.id)||r.id)+'</strong>'+r.issues.map(i=>'<button type="button" class="text-button v3338-jump" data-v3338-jump="'+safe(r.id)+'" data-v3338-item="'+safe(i.itemId||'')+'" data-v3338-field="'+safe(i.field||'')+'">'+safe((i.label?i.label+' · ':'')+i.reason)+'</button>').join('')+'</div>').join('')+'</details>':'')+
+ // Ordinary blank point cells are self-explanatory. Cell-specific problems
+ // are shown on the cells themselves. Only non-cell issues need a list.
+ const review=(result.pendingRows||[]).map(r=>({...r,issues:r.issues.filter(i=>core.isActionableIssue(i)&&!i.itemId)})).filter(r=>r.issues.length);
+ return '<p class="microcopy v3341-hint">Leere Punktefelder (–) sind noch offen. Pastellrote Zellen zeigen einen Prüfhinweis beim Darüberfahren.</p>'+
+ (review.length?'<details class="v3338-diagnose"><summary><strong>'+review.length+' übergeordnete Prüfhinweise</strong></summary>'+
+ review.map(r=>'<div class="v3338-diagnostic-row"><strong>'+safe(names.get(r.id)||r.id)+'</strong>'+r.issues.map(i=>'<div>'+safe(i.reason)+'</div>').join('')+'</div>').join('')+'</details>':'')+
  (result.excludedRows?.length?'<details class="v3338-diagnose"><summary>'+result.excluded+' nicht in dieser Statistik – Gründe</summary>'+result.excludedRows.map(r=>'<div><strong>'+safe(names.get(r.id)||r.id)+'</strong> · '+safe(r.reason)+'</div>').join('')+'</details>':'');
 }
 function taskMarkup(result){
@@ -92,38 +96,72 @@ function applyHeader(root,analysis){
   el.insertAdjacentHTML('beforeend',controls(it));
  }
 }
-function rowLabels(result){
+const scoreSelector='[data-v210-grid-score],[data-v3316-score]';
+const bonusSelector='[data-v337-part],[data-v3316-part]';
+function setIssueTitle(el,reason){
+ if(!el)return;
+ if(!el.hasAttribute('data-v3341-original-title')){
+  el.setAttribute('data-v3341-original-title',el.getAttribute('title')||'');
+  if(el.hasAttribute('title'))el.setAttribute('data-v3341-had-title','');
+ }
+ const original=el.getAttribute('data-v3341-original-title');
+ el.setAttribute('title',reason+(original?'\n'+original:''));
+}
+function clearIssueTitles(root){
+ for(const el of root.querySelectorAll('[data-v3341-original-title]')){
+  if(el.hasAttribute('data-v3341-had-title'))el.setAttribute('title',el.getAttribute('data-v3341-original-title'));
+  else el.removeAttribute('title');
+  el.removeAttribute('data-v3341-original-title');el.removeAttribute('data-v3341-had-title');
+ }
+ for(const el of root.querySelectorAll('.v3338-cell-issue'))el.classList.remove('v3338-cell-issue');
+}
+function rowLabels(result,root=document){
  const byId=new Map(result.students.map(row=>[row.id,row]));
  const pending=new Map((result.pendingRows||[]).map(r=>[r.id,r.issues]));
  const excluded=new Map((result.excludedRows||[]).map(r=>[r.id,r.reason]));
- document.querySelectorAll('.v3338-cell-issue').forEach(el=>el.classList.remove('v3338-cell-issue'));
- const all=[...document.querySelectorAll('.v221-matrix tbody tr')];
- for(const row of all){
-  const source=row.querySelector('[data-v210-grid-score],[data-v3316-score]');
-  const value=source?.getAttribute('data-v210-grid-score')||
-   source?.getAttribute('data-v3316-score')||'';
+ clearIssueTitles(root);
+ for(const row of root.querySelectorAll('.v221-matrix tbody tr')){
+  const source=row.querySelector(scoreSelector),value=source?.getAttribute('data-v210-grid-score')||source?.getAttribute('data-v3316-score')||'';
   const sid=value.slice(0,value.indexOf('|'));
   if(!sid)continue;
-  const cell=row.querySelector('.v221-person');
-  if(!cell)continue;
+  const cell=row.querySelector('.v221-person');if(!cell)continue;
   let label=cell.querySelector('[data-v3320-row]');
   if(!label){
    label=document.createElement('small');label.className='v3320-row-grade';
-   label.dataset.v3320Row=sid;
-   cell.append(label);
+   label.dataset.v3320Row=sid;cell.append(label);
   }
+  label.classList.remove('v3338-flag','v3320-near');label.title='';
   const r=byId.get(sid);
   if(!r){
-   const issues=pending.get(sid)||[];
-   label.textContent=issues.length?issues.map(i=>(i.label?i.label+': ':'')+i.reason).join(' · '):excluded.get(sid)||'Nicht in dieser Vergleichsgruppe';
-   label.classList.remove('v3320-near');label.classList.toggle('v3338-flag',!!issues.length);
+   const issues=(pending.get(sid)||[]).filter(core.isActionableIssue);
+   // Never put a list of missing tasks into the narrow sticky name column.
+   label.textContent=excluded.has(sid)?'Nicht in Statistik':'';
+   label.title=excluded.get(sid)||'';
+   label.hidden=!label.textContent;
+   const fields=[...row.querySelectorAll(scoreSelector+','+bonusSelector)];
+   const marked=new Map();
    for(const i of issues){
-    const target=[...row.querySelectorAll('[data-v210-grid-score],[data-v3316-score],[data-v337-part],[data-v3316-bonus]')].find(el=>[el.dataset.v210GridScore,el.dataset.v3316Score,el.dataset.v337Part,el.dataset.v3316Bonus].includes(sid+'|'+i.itemId));
-    if(target)target.closest('td')?.classList.add('v3338-cell-issue');
+    if(!i.itemId)continue;
+    const key=sid+'|'+i.itemId;
+    const score=fields.find(el=>el.dataset.v210GridScore===key||el.dataset.v3316Score===key);
+    const bonus=fields.find(el=>el.dataset.v337Part===key||el.dataset.v3316Part===key);
+    const target=i.field==='bonus'?(bonus||score):score;
+    const td=target?.closest('td');
+    if(!td||target.disabled)continue;
+    const entry=marked.get(td)||{reasons:[],targets:new Set()};
+    entry.reasons.push(i.reason);entry.targets.add(target);
+    // The input fills most of the cell; both it and the cell must show the tooltip.
+    if(score)entry.targets.add(score);
+    marked.set(td,entry);
+   }
+   for(const [td,entry] of marked){
+    const reason=[...new Set(entry.reasons)].join('\n');
+    td.classList.add('v3338-cell-issue');setIssueTitle(td,reason);
+    for(const target of entry.targets)setIssueTitle(target,reason);
    }
    continue;
   }
-  label.classList.remove('v3338-flag');
+  label.hidden=false;
   const isLower=v202Grade(cls(exam()?.classId))<=7;
   label.textContent=(isLower?'Interne Note ':'Note ')+r.grade+
    (r.next?' · '+core.fmt(r.next.points)+' P. bis Note '+r.next.grade:'');
@@ -319,16 +357,6 @@ wire=function(){
  for(const el of document.querySelectorAll('[data-v3320-edit]'))
   el.addEventListener('click',()=>openEditor(el.dataset.v3320Edit));
  refresh(stats(currentAnalysis()),false);
- document.querySelector('.v3320-overview')?.addEventListener('click',e=>{
-  const b=e.target.closest('[data-v3338-jump]');if(!b)return;
-  const sid=b.dataset.v3338Jump,id=b.dataset.v3338Item,key=sid+'|'+id,field=b.dataset.v3338Field;
-  const els=[...document.querySelectorAll('[data-v210-grid-score],[data-v3316-score],[data-v337-part],[data-v3316-bonus]')];
-  const target=(field==='bonus'?els.find(el=>el.dataset.v337Part===key||el.dataset.v3316Bonus===key):null)||
-    els.find(el=>el.dataset.v210GridScore===key||el.dataset.v3316Score===key)||
-    [...document.querySelectorAll('[data-v210-participation]')].find(el=>el.dataset.v210Participation===sid);
-  if(target){target.scrollIntoView({block:'center',inline:'center'});target.focus();if(target.readOnly)target.click();}
-  else alert('Bitte Prüfungszuordnung bzw. Aufgabenplan in Schritt 1 oder 3 prüfen.');
- });
  // Autosave modules update the point/bonus result text after the private write.
  // Observe those narrow status nodes only, never the whole document, to avoid
  // recursive refreshes or rerendering/scoll jumps.
@@ -340,6 +368,6 @@ wire=function(){
  for(const node of targets)observer.observe(node,{childList:true,characterData:true,subtree:true});
 // Participation changes are handled by the existing page rerender.
 };
-window.SchulcockpitGradeMirrorV3320={stats,propose};
+window.SchulcockpitGradeMirrorV3320={stats,propose,rowLabels,diagnosticMarkup};
 render();
 })();
