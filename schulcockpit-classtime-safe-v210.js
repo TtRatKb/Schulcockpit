@@ -66,7 +66,7 @@ function v210QuestionRule(ct,label){
 function v210PolicyScore(raw,max,policy){
   const n=v210StrictScore(raw);
   if(n===null){
-    if(raw===null||raw===undefined||String(raw).trim()==='')return {value:0,problem:null,unanswered:true};
+    if(raw===null||raw===undefined||String(raw).trim()==='')return {value:null,problem:'Leerer Punktwert; Antwortstatus prüfen'};
     return {value:null,problem:'nicht numerisch'};
   }
   if(!Number.isFinite(max)||max<=0)return {value:null,problem:'ohne reguläre Maximalpunkte (Bonus separat)'};
