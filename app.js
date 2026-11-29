@@ -6214,6 +6214,8 @@ v200ExtractAnalysis=function(text){
   const used=new Set();
   for(const c of obj.competencies||[]){if(!c.curriculumCompetencyId)throw new Error(`Kompetenz „${c.text||c.id}“ enthält keine curriculumCompetencyId. Bitte die Analyse mit dem aktuellen Prompt erneut erzeugen.`);if(!allowed.has(c.curriculumCompetencyId))throw new Error(`Die Analyse enthält die nicht bestätigte Kompetenz ${c.curriculumCompetencyId}. Bitte nicht übernehmen, sondern ChatGPT mit der Prüfkompetenz-Auswahl neu analysieren lassen.`);used.add(c.curriculumCompetencyId);const canonical=v204CurriculumComp(c.curriculumCompetencyId);if(canonical)c.text=canonical.text;}
   for(const id of allowed){if(!used.has(id))throw new Error(`Für die bestätigte Prüfkompetenz ${id} wurde keine Aufgaben-Zuordnung geliefert. Bitte in ChatGPT klären, ob sie wirklich abgefragt wurde oder in der Prüfungsauswahl abwählen.`);}
+  const dependencyCheck=typeof SC_EXAM_DEPENDENCIES_V3338==='object'?SC_EXAM_DEPENDENCIES_V3338.audit(obj.items||[]):null;
+  if(dependencyCheck&&!dependencyCheck.valid)throw new Error(dependencyCheck.errors.join(' '));
   return obj;
 };
 

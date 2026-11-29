@@ -37,3 +37,9 @@ Stand: 28.11.2026, nach erneuter kritischer Prüfung von V0.33.36. Die verbindli
 ## Freigabeurteil
 
 V0.33.37 ergänzt sichere Delta-Rückimporte, umfassendere Nachweisbindungen, vollständige individuelle Katalogansichten, tatsächlich verwendete Folgejahrmaterialien und eine reproduzierbare Quellenmatrix. KI-Vorschläge mit `autoMatched=true` können nicht mehr direkt in die konkrete Vorbereitung geöffnet werden, bevor die Lehrkraft bestätigt hat. Offen bleiben insbesondere die fehlende Religion-6/7-Konferenzvollquelle, Firefox/Small-Viewport/Tastatur-E2E, persistente Delta-Entwürfe über Neustart und einzelne kombinierte Migrations-/Korrekturfixtures. Diese Punkte bleiben ausdrücklich „teilweise“.
+
+## Ergänzende Prüfung auf V0.33.43 / Issue #156
+
+Die zwischenzeitlichen Klausurversionen V0.33.38–V0.33.43 erfüllen die Diagnose- und Bedienanforderungen aus #156 weitgehend. Ergänzend geprüft und umgesetzt sind nun eine frei konfigurierbare 5/6-Warnschwelle (Standard 30 %, Warnung strikt darüber), eine ausdrücklich bestätigungspflichtige Nichtwertungs-Simulation, Aufgabenabhängigkeiten im Gesamt- und Miniimport sowie die erneute Prüfmarkierung verknüpfter LEB-Nachweise. Der Browsertest belegt, dass Vorschau und Speicherung die vorhandenen Rohpunkte nicht verändern.
+
+Die Status A01–F04 werden dadurch nicht pauschal hochgestuft. Insbesondere bleiben D03 wegen der fehlenden Religion-6/7-Konferenzvollquelle und F04 wegen des fehlenden echten Firefox-UI-Laufs teilweise. Die vorhandenen Firefox-Profil-, Transfer- und Wiederherstellungstests sind kein Ersatz für eine Firefox-Binary.
