@@ -73,7 +73,7 @@ function page(){
  (pending.length?pending.map((r,i)=>{
  const prior=linkFor(u,r.title),suggest=exact(r.title,opts),ranked=opts.filter(c=>c.scope==='course').map(c=>({...c,score:Math.max(...c.names.map(n=>similarityV16(r.title,n)))})).sort((a,b)=>b.score-a.score||a.label.localeCompare(b.label));
  const ordered=[...ranked,...opts.filter(c=>c.scope==='unassigned')];
- const selected=suggest||'';
+ const current=prior&&opts.find(c=>c.id==='c:'+prior.catalogId||c.id==='m:'+prior.materialId);const selected=current?.id||suggest||'';
  return '<section class="detail-section"><strong>'+esc(r.title)+'</strong><p class="microcopy">'+(linkReady(prior)?'Datei im Reihenplan vorhanden, noch nicht an dieser Karte verknüpft.':'Noch keine lokal verfügbare Datei verbindlich zugeordnet.')+'</p>'+
  '<label>Passende Datei<select data-v3347-file="'+i+'"><option value="">Bitte auswählen …</option>'+
  ordered.map(c=>'<option value="'+esc(c.id)+'" '+(selected===c.id?'selected':'')+'>'+esc((c.id===suggest?'Exakt · ':c.scope==='unassigned'?'Noch keinem Fach zugeordnet · ':'')+c.label)+'</option>').join('')+'</select></label>'+
@@ -97,10 +97,10 @@ function attach(l,x,h,mode){
  b.complete=true;b._v183Manual=true;
  l.materials=l.materials||[];if(!l.materials.includes(m.id))l.materials.push(m.id);
  l.resourceManualV183=l.resourceManualV183||{};l.resourceManualV183[resourceKeyV14(h)]={materialId:m.id,variantId:v.id};
- setResourceTypeV14(l,h,mode==='none'?'digital':'print');
  l.printPlan=l.printPlan||[];
  const existing=l.printPlan.find(p=>p.materialId===m.id&&p.variantId===v.id);
- if(!existing&&mode!=='none'&&isPrintVariantV176(v,m)){
+ if(!existing&&!l.resourceOverrides?.[resourceKeyV14(h)])setResourceTypeV14(l,h,mode==='none'?'digital':'print');
+ if(!existing&&mode!=='none'&&resourceTypeV14(l,h)==='print'&&isPrintVariantV176(v,m)){
   const p=ensurePlan(l,m.id,v.id);p.needed=true;p.mode=mode;p.count=x.copies==='class'?Number(cls(l.classId)?.students)||0:Number(x.copies)||0;p.alreadyPrinted=!!x.reuse;p._v184configured=true;
  }
  return true;
@@ -129,7 +129,7 @@ async function apply(index,selection,mode){
   if(!rawResourceLinesV14({planReference:{material:u.material||''}}).some(h=>key(h)===key(r.title)))u.material=[u.material,r.title].filter(Boolean).join('\n');
   let linked=0,skipped=0;
   for(const card of state.lessons||[]){
-   if(card.classId!==q.classId||card.planReference?.unitId!==u.id||history(card))continue;
+   if(card.classId!==q.classId||card.sequenceId!==q.id||card.planReference?.unitId!==u.id||history(card))continue;
    if(card!==l&&(concretePlanReadyV12(card)||card.teacherChoiceV3331?.chosenAt||card.manualPlanReadyV177||card.presentationReady)){skipped++;continue;}
    if(attach(card,x,r.title,mode))linked++;else skipped++;
   }
