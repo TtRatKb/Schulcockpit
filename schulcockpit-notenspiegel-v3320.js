@@ -375,7 +375,7 @@ wire=function(){
   state.settings.examBadGradeWarningV3338=n;await saveState();render();
  });
  document.querySelector('[data-v3346-next-open]')?.addEventListener('click',()=>{
-  const fields=[...document.querySelectorAll('.v221-matrix td.v3338-cell-issue input')].filter(el=>!el.disabled&&!el.readOnly&&el.getClientRects().length);
+  const fields=[...document.querySelectorAll('.v221-matrix td.v3338-cell-issue input')].filter(el=>!el.disabled&&el.getClientRects().length);
   const open=fields.filter(el=>el.value.trim()===''||el.value.trim()==='–'||el.value.trim()==='-');
   const candidates=open.length?open:fields;
   if(!candidates.length){alert('Keine offenen Korrekturzellen in dieser Ansicht.');return;}
