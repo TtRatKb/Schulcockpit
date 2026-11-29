@@ -12,7 +12,7 @@ function fmt(n){
  return Number(n).toLocaleString('de-DE',{maximumFractionDigits:2});
 }
 function mode(item){
- return String(item?.source||'').endsWith('_bonus')||item?.bonusInsteadV260?'bonus':
+ return item?.excludedV3338?'exclude':String(item?.source||'').endsWith('_bonus')||item?.bonusInsteadV260?'bonus':
   Number(item?.partialBonusV267?.max)>0?'partial':'regular';
 }
 function max(item){return base.max(item);}
@@ -23,10 +23,11 @@ function rule(analysis,id,choice,priv,belongs){
  const prior=analysis.items[index],newMode=String(choice?.mode||'');
  if(String(prior.source||'').endsWith('_bonus'))
   throw Error('Diese ursprünglich eigenständige Bonusfrage bleibt Bonus.');
- if(!['regular','bonus','partial'].includes(newMode))
+ if(!['regular','bonus','partial','exclude'].includes(newMode))
   throw Error('Bitte eine gültige Aufgabenwertung wählen.');
  const updated={...prior};
- delete updated.bonusInsteadV260;delete updated.partialBonusV267;
+ delete updated.bonusInsteadV260;delete updated.partialBonusV267;delete updated.excludedV3338;
+ if(newMode==='exclude')updated.excludedV3338=true;
  if(newMode==='bonus')updated.bonusInsteadV260=true;
  if(newMode==='partial'){
   const text=String(choice?.bonusMax??'').replace(',','.').trim();
@@ -46,11 +47,13 @@ function rule(analysis,id,choice,priv,belongs){
   priv.gradingOverridesV267?.[st.id]?.[id]?.bonusEarned!==undefined))
   throw Error('Bei dieser Aufgabe sind bereits individuelle Bonuslücken bewertet. Diese zuerst überprüfen; die gespeicherten Aufteilungen werden nicht überschrieben.');
  const items=analysis.items.map((it,i)=>i===index?updated:it);
- const total=items.reduce((sum,it)=>sum+(mode(it)==='bonus'?0:
+ const dependents=items.filter(it=>(it.dependsOnItemIds||[]).includes(id));
+ const total=items.reduce((sum,it)=>sum+(['bonus','exclude'].includes(mode(it))?0:
   max(it)-(mode(it)==='partial'?Number(it.partialBonusV267.max):0)),0);
  if(!(total>0))throw Error('Mindestens eine regulär gewertete Aufgabe muss übrig bleiben.');
  return {analysis:{...analysis,items},changed:JSON.stringify(updated)!==JSON.stringify(prior),
-  previous:prior,item:updated,regularMax:total};
+  previous:prior,item:updated,regularMax:total,
+  dependencyWarnings:dependents.map(it=>'Abhängige Teilaufgabe: '+(it.label||it.id))};
 }
 function effectiveScale(scale){
  return base.validateScale(scale)?scale.map(Number):[...DEFAULT_SCALE];
@@ -64,7 +67,7 @@ function issuesFor(analysis,priv,id,scoreFor){
  const issues=[],changes=priv?.gradingOverridesV267?.[id]||{};
  for(const item of analysis?.items||[]){
   const c=changes[item.id]||{},label=item.label||item.id,mx=max(item),raw=scoreNumber(scoreFor(priv,id,item));
-  if(c.mode==='exclude')continue;
+  if(c.mode==='exclude'||mode(item)==='exclude')continue;
   const add=(reason,field='score',type='problem')=>issues.push({itemId:item.id,label,reason,field,type});
   if(!(mx>0)){add('Maximalpunkte fehlen oder sind ungültig.');continue;}
   if(raw===null){
@@ -83,7 +86,7 @@ function issuesFor(analysis,priv,id,scoreFor){
  return issues;
 }
 function taskAnalysis(analysis,priv,ids,scoreFor){
- return (analysis?.items||[]).filter(it=>mode(it)!=='bonus').map(it=>{
+ return (analysis?.items||[]).filter(it=>!['bonus','exclude'].includes(mode(it))).map(it=>{
   const original=max(it),part=mode(it)==='partial'?Number(it.partialBonusV267.max):0,reg=original-part;
   let count=0,zero=0,sum=0,open=0,ignored=0;
   for(const id of ids){
@@ -95,11 +98,11 @@ function taskAnalysis(analysis,priv,ids,scoreFor){
    if(part){const b=scoreNumber(c.bonusEarned);if(b===null||!Number.isFinite(b)||b<Math.max(0,v-reg)||b>Math.min(v,part)){open++;continue;}value-=b;}
    count++;if(value===0)zero++;sum+=value;
   }
-  const remaining=(analysis.items||[]).filter(x=>x.id!==it.id&&x.competencyId===it.competencyId&&mode(x)!=='bonus');
+  const remaining=(analysis.items||[]).filter(x=>x.id!==it.id&&x.competencyId===it.competencyId&&!['bonus','exclude'].includes(mode(x)));
   return {id:it.id,label:it.label||it.id,taskText:it.taskText||'',count,open,ignored,zero,zeroPct:count?100*zero/count:null,averagePct:count&&reg>0?100*sum/count/reg:null,remaining:remaining.length,remainingMax:remaining.reduce((s,x)=>s+max(x)-(mode(x)==='partial'?Number(x.partialBonusV267.max):0),0),competency:(analysis.competencies||[]).find(c=>c.id===it.competencyId)?.text||it.competencyId||'Unzugeordnet'};
  }).sort((a,b)=>(b.zeroPct??-1)-(a.zeroPct??-1));
 }
-function summary({reports,analysis,priv,scale,scoreFor,grade,variant='standard'}){
+function summary({reports,analysis,priv,scale,scoreFor,grade,variant='standard',warningThreshold=30}){
  const histogram=[0,0,0,0,0,0],near=[],students=[],included=new Set(),pendingRows=[],excludedRows=[],eligibleIds=[];
  const selected=effectiveScale(scale);
  const actualScale=base.validateScale(scale);
@@ -148,13 +151,16 @@ function summary({reports,analysis,priv,scale,scoreFor,grade,variant='standard'}
   students.push({id,grade:n,points,maximum:computed.totalMax,
    pct:Number(computed.totalPct)||0,next});
  }
+ const threshold=Number.isFinite(Number(warningThreshold))?Number(warningThreshold):30,
+  bad=histogram[4]+histogram[5],badPct=total?100*bad/total:null;
  return {histogram,done:total,pending,excluded,near,students,
   average:total?percentSum/total:null,averageGrade:total?gradeSum/total:null,bad:histogram[4]+histogram[5],
-  badPct:total?100*(histogram[4]+histogram[5])/total:null,expected:total+pending+awaiting,
+  badPct,warningThreshold:threshold,warning:badPct!==null&&badPct>threshold,expected:total+pending+awaiting,
   provisional:!!(pending||awaiting||unassigned),awaiting,unassigned,pendingRows,excludedRows,
   tasks:taskAnalysis(analysis,priv,eligibleIds,scoreFor),scale:selected,scaleStored:actualScale,close};
 }
-const api={DEFAULT_SCALE,mode,max,rule,effectiveScale,summary,fmt,isActionableIssue:i=>i?.type!=='open'};
+function dependencyAudit(items=[]){const external=typeof SC_EXAM_DEPENDENCIES_V3338==='object'?SC_EXAM_DEPENDENCIES_V3338.audit:null;return external?external(items):{valid:true,errors:[]};}
+const api={DEFAULT_SCALE,mode,max,rule,effectiveScale,summary,dependencyAudit,fmt,isActionableIssue:i=>i?.type!=='open'};
 root.SchulcockpitGradeMirrorV3320Core=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

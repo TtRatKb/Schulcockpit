@@ -26,7 +26,7 @@ function stats(analysis){
  return core.summary({
   reports:v200ReportList(),analysis,priv:p,
   scale:currentScale(),scoreFor:v200GetScore,grade:v202Grade(cls(a.classId)),
-  variant:kind()
+  variant:kind(),warningThreshold:Number(state.settings.examBadGradeWarningV3338??30)
  });
 }
 function percent(value){return Number(value).toLocaleString('de-DE',{maximumFractionDigits:1})+' %';}
@@ -47,7 +47,7 @@ function taskMarkup(result){
  (result.tasks||[]).map(t=>'<tr><td><strong>'+safe(t.label)+'</strong><small>'+safe(t.competency)+'</small>'+(t.taskText?'<details><summary>Aufgabenstellung</summary><p style="white-space:pre-wrap">'+safe(t.taskText)+'</p></details>':'')+'</td><td class="'+(t.zeroPct>50?'v3338-flag':'')+'">'+(t.zeroPct===null?'–':percent(t.zeroPct))+' ('+t.zero+'/'+t.count+')'+(t.open?' · '+t.open+' offen':'')+'</td><td>'+(t.averagePct===null?'–':percent(t.averagePct))+'</td><td>'+t.remaining+' Aufgaben · '+safe(core.fmt(t.remainingMax))+' P.'+(!t.remaining?'<strong class="v3338-flag"> Kein regulärer Nachweis mehr!</strong>':'')+'</td></tr>').join('')+'</tbody></table></div></details>';
 }
 function badText(result){return result.badPct===null?'–':result.bad+' / '+result.done+' ('+percent(result.badPct)+')';}
-function statusText(result){return (result.provisional?'Vorläufig · '+result.done+' von '+result.expected+' erwarteten vergleichbaren Arbeiten bewertet; '+result.pending+' offen, '+result.awaiting+' Nachschreiben, '+result.unassigned+' Zuordnung(en) ungeklärt. ':result.done?'Abgeschlossen für diese Vergleichsgruppe. ':'Noch keine vergleichbaren fertigen Arbeiten. ')+(result.badPct===null?'':result.badPct>30?'Orientierung: 30-%-Grenze überschritten.':'Orientierung: 30-%-Grenze nicht überschritten.');}
+function statusText(result){return (result.provisional?'Vorläufig · '+result.done+' von '+result.expected+' erwarteten vergleichbaren Arbeiten bewertet; '+result.pending+' offen, '+result.awaiting+' Nachschreiben, '+result.unassigned+' Zuordnung(en) ungeklärt. ':result.done?'Abgeschlossen für diese Vergleichsgruppe. ':'Noch keine vergleichbaren fertigen Arbeiten. ')+(result.badPct===null?'':result.warning?'Warnschwelle '+core.fmt(result.warningThreshold)+' % überschritten.':'Warnschwelle '+core.fmt(result.warningThreshold)+' % nicht überschritten.');}
 function countMarkup(result){
  const internal=v202Grade(cls(exam()?.classId))<=7;
  const advisory=internal?'Interner Notenspiegel – keine Schülernoten':
@@ -70,7 +70,7 @@ function countMarkup(result){
   '<span>Ø Note: <strong data-v3320-average>'+safe(decimal(result.averageGrade))+'</strong></span>'+
   '<span>Ø Punkte: <strong data-v3338-pct>'+(result.average===null?'–':percent(result.average))+'</strong></span>'+
   '<span><strong data-v3320-close>'+result.close+'</strong> bis 1 P. vor besserer Note</span>'+
-  '</div><p class="microcopy" data-v3338-quote>'+safe(statusText(result))+'</p><div data-v3338-diagnostics>'+diagnosticMarkup(result)+'</div><div data-v3338-tasks>'+taskMarkup(result)+'</div><p class="microcopy v3320-explain">'+
+  '</div><label class="microcopy">Warnung bei Note 5/6 über <input data-v3338-warning type="number" min="0" max="100" step="1" value="'+safe(result.warningThreshold)+'"> %</label><p class="microcopy" data-v3338-quote>'+safe(statusText(result))+'</p><div data-v3338-diagnostics>'+diagnosticMarkup(result)+'</div><div data-v3338-tasks>'+taskMarkup(result)+'</div><p class="microcopy v3320-explain">'+
    'Nur vollständig korrigierte Arbeiten dieser Prüfungsfassung. Die Noten 1–6 sind hier '+ 
    (internal?'ausschließlich eine interne Schwierigkeitseinschätzung; E/TE/NNE bleibt unverändert.':
    'rechnerisch aus Punkten und Notenschlüssel abgeleitet (ohne manuelle Notenänderungen).')+
@@ -199,7 +199,7 @@ function editingMarkup(item){
   '<div class="v3320-editor-title"><strong>'+safe(item.label||item.id)+'</strong>'+
    '<span>'+safe(core.fmt(core.max(item)))+' mögliche Punkte</span></div>'+
   '<div class="v3320-fields"><label>Wertung <select data-v3320-mode>'+
-  [['regular','Regulär'],['bonus','Ganz Bonus'],['partial','Teilweise Bonus']].map(([id,label])=>
+  [['regular','Regulär'],['bonus','Ganz Bonus'],['partial','Teilweise Bonus'],['exclude','Nicht werten']].map(([id,label])=>
    '<option value="'+id+'"'+(id===value?' selected':'')+'>'+label+'</option>').join('')+
   '</select></label><label data-v3320-part-label'+(value==='partial'?'':' hidden')+
    '>Davon Bonus (P.) <input data-v3320-part type="number" min=".25" step=".25" max="'+safe(core.max(item))+
@@ -284,19 +284,20 @@ async function saveChange(){
  if(!draft.changed){closeEditor();return;}
  const before=stats(oldAnalysis),after=stats(draft.analysis);
  const assessedIds=new Set(draft.analysis.items.filter(it=>
-  core.mode(it)!=='bonus'&&core.max(it)-
+  !['bonus','exclude'].includes(core.mode(it))&&core.max(it)-
    (core.mode(it)==='partial'?Number(it.partialBonusV267?.max)||0:0)>0)
   .map(it=>it.competencyId));
  const missingCompetences=(draft.analysis.competencies||[]).filter(comp=>
   !assessedIds.has(comp.id));
  const modeText=core.mode(draft.item)==='bonus'?'vollständig Bonus':
-  core.mode(draft.item)==='partial'?'teilweise Bonus':'regulär';
+  core.mode(draft.item)==='partial'?'teilweise Bonus':core.mode(draft.item)==='exclude'?'nicht werten':'regulär';
  const text='Aufgabe „'+(draft.item.label||id)+'“ als '+modeText+' werten?\n'+
   'Reguläre Maximalpunkte danach: '+core.fmt(draft.regularMax)+' P.\n'+
   'Vollständig bewertete Arbeiten: '+before.done+' → '+after.done+
   '\nNote 5/6: '+before.bad+' → '+after.bad+
   (missingCompetences.length?'\nAchtung: '+missingCompetences.map(c=>c.text||c.id).join(', ')+
     ' hat danach keine regulären Aufgaben mehr (nur Bonus).':'')+
+  (draft.dependencyWarnings?.length?'\n'+draft.dependencyWarnings.join('\n'):'')+
   '\n\nDie Originalwerte und bisherigen individuellen Punkte bleiben erhalten.';
  if(!confirm(text))return;
  saving=true;
@@ -328,6 +329,9 @@ async function saveChange(){
    await v200PrivatePut(next);
    v200Eval.privateData=next;
   }
+  const linkedId=a.lebEvidenceLinksV3335?.[id];
+  const linked=(state.competencyEvidenceV3333||[]).find(e=>e.id===linkedId);
+  if(linked){linked.gradingReviewRequiredV3338=true;linked.gradingReviewReasonV3338='Bewertungsregel der Klausur geändert';await saveState();}
   active=null;
   render();
  }catch(error){message('Nicht gespeichert: '+(error.message||error));}
@@ -357,6 +361,10 @@ wire=function(){
  if(view!=='evaluation'||v200Eval?.step!==4||!document.querySelector('.v3320-overview'))return;
  for(const el of document.querySelectorAll('[data-v3320-edit]'))
   el.addEventListener('click',()=>openEditor(el.dataset.v3320Edit));
+ document.querySelector('[data-v3338-warning]')?.addEventListener('change',async e=>{
+  const n=Number(e.target.value);if(!Number.isFinite(n)||n<0||n>100)return;
+  state.settings.examBadGradeWarningV3338=n;await saveState();render();
+ });
  refresh(stats(currentAnalysis()),false);
  // Autosave modules update the point/bonus result text after the private write.
  // Observe those narrow status nodes only, never the whole document, to avoid

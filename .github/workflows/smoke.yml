@@ -161,6 +161,7 @@ jobs:
           node tests/integritaet-v3336.test.cjs
           node tests/delta-v3337.test.cjs
           node --test tests/klausur-diagnose-v3338.test.cjs tests/klausur-sammelfragen-v3338.test.cjs tests/sammelwertung-v3339.test.cjs
+          node --test tests/korrektur-ergaenzungen-v3344.test.cjs
           node tests/quellenmatrix-v3337.test.cjs
       - name: Exercise real lesson-selection and evidence dialogs in Chrome
         run: |
@@ -176,6 +177,7 @@ jobs:
           node tests/klausur-leb-v3335-browser.mjs
           node tests/delta-v3337-browser.mjs
           node tests/klausur-sammelfragen-v3338-browser.mjs
+          node tests/korrekturdiagnose-v3338-browser.mjs
       - name: Run isolated Chrome smoke test
         run: |
           set -euo pipefail

@@ -22,7 +22,7 @@ function compute(items,competencies,scoreFor,changes={},isLower=false,thresholds
    }
  }
  for(const it of originalItems){
-   const change=changes[it.id]||{},mode=change.mode||'default',raw=scoreFor(it);
+   const change=changes[it.id]||{},mode=it.excludedV3338?'exclude':change.mode||'default',raw=scoreFor(it);
    const area=it.learningAreaV267||'';
    if(mode==='exclude'){
      excluded.push({id:it.id,label:(it.label||it.id)+' · nicht gewertet',source:it.source,
