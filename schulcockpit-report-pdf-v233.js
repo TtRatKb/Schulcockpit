@@ -197,7 +197,7 @@ function v233Sign(out,p,a,sig){
   v233Line(out,42,69,270,69,p.muted,.7);
   if(sig)out.push('q 144 0 0 39 64 74 cm /Sig Do Q\n');
   v233Text(out,42,54,'Kürzel / Unterschrift der Fachlehrkraft',8.1,'F1',p.muted);
-  if(a?.parentSignatureRequiredV204){
+  if(a?.parentSignatureRequiredV204!==false){
     v233Line(out,332,69,553,69,p.muted,.7);
     v233Text(out,332,54,'Unterschrift eines Erziehungsberechtigten',7.7,'F1',p.muted);
   }

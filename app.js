@@ -4679,7 +4679,9 @@ async function v188SaveAssessment(){
   for(const key of a.removeKeys||[]){try{await fileStoreDelete(key);storedFileKeys.delete(key);}catch(e){console.warn(e);}}
   const files=(a.files||[]).map(x=>({...x}));
   for(const f of a.pendingFiles||[]){const fid=uid('afile'),key=`assessment-${id}-${fid}`;await fileStorePut(key,f);storedFileKeys.add(key);files.push({id:fid,name:f.name,type:f.type||'',size:f.size||0,fileKey:key,addedAt:new Date().toISOString()});}
-  const out={id,classId:a.classId,date:a.date,type:a.type,title:a.title||a.type,scope:a.scope,notes:a.notes,files,createdAt:a.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),legacySequenceId:a.legacySequenceId||''};
+  // Keep the live assessment metadata BEFORE the first save/render. Do not rebuild a partial record: render can initialize empty evaluation fields.
+  const previous=(state.assessments||[]).find(x=>x.id===id);
+  const out={...previous,id,classId:a.classId,date:a.date,type:a.type,title:a.title||a.type,scope:a.scope,notes:a.notes,files,createdAt:a.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),legacySequenceId:a.legacySequenceId||''};
   const i=state.assessments.findIndex(x=>x.id===id);if(i>=0)state.assessments[i]=out;else state.assessments.push(out);
   await saveState();v188AssessmentDraft=null;modal=null;view='sequences';render();return true;
 }
@@ -6138,7 +6140,7 @@ const v204AssessmentModalBefore=v188AssessmentModal;
 v188AssessmentModal=function(){
   let h=v204AssessmentModalBefore(),a=v188AssessmentDraft;if(!a)return h;
   const section=v204AssessmentCompetencySection(a);
-  const returnSettings=`<section class="detail-section v204-return-settings"><span class="eyebrow">RÜCKGABE</span><h3>Unterschriften auf dem Kompetenzbogen</h3><div class="v204-return-options"><label><input type="checkbox" id="v204-parent-signature" ${a.parentSignatureRequiredV204?'checked':''}> Feld für Unterschrift der Eltern / Erziehungsberechtigten anzeigen</label><label><input type="checkbox" id="v204-teacher-signature-auto" ${a.teacherSignatureAutoV204?'checked':''}> Meine hinterlegte Unterschrift automatisch einsetzen</label></div><p class="microcopy">Die Lehrkraft-Unterschrift wird ausschließlich lokal gespeichert. Du kannst sie später in „Auswertung & Rückgabe“ hinterlegen oder ersetzen.</p></section>`;
+  const returnSettings=`<section class="detail-section v204-return-settings"><span class="eyebrow">RÜCKGABE</span><h3>Unterschriften auf dem Kompetenzbogen</h3><div class="v204-return-options"><label><input type="checkbox" id="v204-parent-signature" ${a.parentSignatureRequiredV204!==false?'checked':''}> Feld für Unterschrift der Eltern / Erziehungsberechtigten anzeigen</label><label><input type="checkbox" id="v204-teacher-signature-auto" ${a.teacherSignatureAutoV204?'checked':''}> Meine hinterlegte Unterschrift automatisch einsetzen</label></div><p class="microcopy">Die Lehrkraft-Unterschrift wird ausschließlich lokal gespeichert. Du kannst sie später in „Auswertung & Rückgabe“ hinterlegen oder ersetzen.</p></section>`;
   const marker='<section class="detail-section"><div class="section-head compact"><div><span class="eyebrow">PRÜFUNGSDATEIEN</span>';
   if(h.includes(marker))h=h.replace(marker,section+returnSettings+marker);else h=h.replace('<div class="v188-modal-actions">',section+returnSettings+'<div class="v188-modal-actions">');
   return h;
@@ -6147,7 +6149,8 @@ function v204ReadExamSelectionIntoDraft(){
   const a=v188AssessmentDraft;if(!a)return;
   const ids=[...document.querySelectorAll('[data-v204-exam-comp]:checked')].map(x=>x.dataset.v204ExamComp).filter(Boolean);
   a.competencySelectionV204={schema:1,selectedIds:[...new Set(ids)],confirmed:true,updatedAt:new Date().toISOString()};
-  a.parentSignatureRequiredV204=!!document.getElementById('v204-parent-signature')?.checked;
+  const parentOption=document.getElementById('v204-parent-signature');
+  a.parentSignatureRequiredV204=parentOption?parentOption.checked:a.parentSignatureRequiredV204!==false;
   a.teacherSignatureAutoV204=!!document.getElementById('v204-teacher-signature-auto')?.checked;
 }
 const v204AssessmentSaveBefore=v188SaveAssessment;
@@ -6243,7 +6246,7 @@ async function v204SaveSignature(file){if(!file)return;if(!/^image\/(png|jpe?g|w
 async function v204RemoveSignature(){try{await fileStoreDelete(V204_SIGNATURE_KEY);storedFileKeys.delete(V204_SIGNATURE_KEY);}catch(e){}delete state.settings.teacherSignatureNameV204;await saveState();render();}
 function v204PdfOptions(a){
   const sigName=state.settings.teacherSignatureNameV204||'';
-  return `<section class="detail-section v204-pdf-options"><span class="eyebrow">PDF-RÜCKGABE</span><h3>Unterschriften</h3><div class="v204-pdf-option-grid"><div><strong>Eltern / Erziehungsberechtigte</strong><span>${a.parentSignatureRequiredV204?'✓ Unterschriftsfeld wird angezeigt':'– kein Eltern-Unterschriftsfeld'}</span></div><div><strong>Fachlehrkraft</strong><span>${a.teacherSignatureAutoV204?(sigName?`✓ Unterschrift „${esc(sigName)}“ wird eingesetzt`:'⚠ Automatisch gewählt, aber noch keine Unterschrift hinterlegt'):'– bleibt als manuelles Unterschriftsfeld'}</span></div></div><div class="v200-actions"><label class="upload-button">${sigName?'Unterschrift ersetzen':'Unterschrift lokal hinterlegen'}<input id="v204-signature-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>${sigName?'<button class="text-button danger-lite" data-v204-signature-remove>Unterschrift löschen</button>':''}<button class="secondary" data-v204-edit-assessment>Optionen der Prüfung ändern</button></div><p class="microcopy">Die Bilddatei bleibt lokal im Schulcockpit. Sie wird nicht in ChatGPT-Prompts aufgenommen.</p></section>`;
+  return `<section class="detail-section v204-pdf-options"><span class="eyebrow">PDF-RÜCKGABE</span><h3>Unterschriften</h3><div class="v204-return-options"><label><input type="checkbox" data-v3345-signature="parent" ${a.parentSignatureRequiredV204!==false?'checked':''}> Unterschriftsfeld für Eltern / Erziehungsberechtigte anzeigen</label><label><input type="checkbox" data-v3345-signature="teacher" ${a.teacherSignatureAutoV204?'checked':''}> Meine hinterlegte Unterschrift automatisch einsetzen</label></div><div class="v200-actions"><label class="upload-button">${sigName?'Unterschrift ersetzen':'Unterschrift lokal hinterlegen'}<input id="v204-signature-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>${sigName?'<button class="text-button danger-lite" data-v204-signature-remove>Unterschrift löschen</button>':''}</div><p class="microcopy">${sigName?'Hinterlegte Lehrkraft-Unterschrift: '+esc(sigName)+'.':'Noch keine Lehrkraft-Unterschrift hinterlegt; das manuelle Feld bleibt verfügbar.'} Diese Optionen ändern ausschließlich die Ausgabe. Punkte, Aufgabenanalyse und Rückmeldungen bleiben erhalten.</p><p class="microcopy" data-v3345-signature-status role="status" aria-live="polite"></p></section>`;
 }
 const v204Step5Before=v200Step5;
 v200Step5=function(a,priv){let h=v204Step5Before(a,priv);return h.replace('<div class="v200-actions"><button class="secondary" data-v200-step="4">',v204PdfOptions(a)+'<div class="v200-actions"><button class="secondary" data-v200-step="4">');};
@@ -6258,7 +6261,7 @@ function v204PdfReportPage(report,a,hasSig){
   y-=15;lines.push(v200PdfText(42,y,10,'Deine Rueckmeldung'));y-=18;for(const t of v200Wrap(`Das gelingt dir bereits: ${fb.strength}`,88)){lines.push(v200PdfText(42,y,9,t));y-=12;}y-=5;for(const t of v200Wrap(fb.next,88)){lines.push(v200PdfText(42,y,9,t));y-=12;}y-=16;const bonus=report.totalBonus>0?` · Bonus angerechnet: ${Math.round(report.totalBonus*100)/100}`:'';lines.push(v200PdfText(42,y,9,`Gesamt: ${Math.round(report.totalAdjusted*100)/100} / ${Math.round(report.totalMax*100)/100} Punkte${bonus}`));y-=30;lines.push(v200PdfText(42,y,8,'e: erreicht · te: teilweise erreicht · nne: noch nicht erreicht'));y-=48;
   // Unterschriftsbereich
   lines.push(`42 ${y} m 245 ${y} l S\n`);if(hasSig)lines.push(`q 145 0 0 42 70 ${y+5} cm /Sig Do Q\n`);lines.push(v200PdfText(42,y-13,8,'Datum / Unterschrift der Fachlehrkraft'));
-  if(a.parentSignatureRequiredV204){lines.push(`338 ${y} m 553 ${y} l S\n`);lines.push(v200PdfText(338,y-13,8,'Unterschrift eines Erziehungsberechtigten'));}
+  if(a.parentSignatureRequiredV204!==false){lines.push(`338 ${y} m 553 ${y} l S\n`);lines.push(v200PdfText(338,y-13,8,'Unterschrift eines Erziehungsberechtigten'));}
   return lines.join('');
 }
 function v204PdfBytes(reports,a,sig){
