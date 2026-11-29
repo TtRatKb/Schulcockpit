@@ -70,15 +70,38 @@ function detailPoints(parsed,det,col,source,total){
  if([...values.values()].some(v=>v===null||v<0||v>1)||Math.abs([...values.values()].reduce((s,n)=>s+n,0)-total)>1e-8)return false;
  return values;
 }
+// A blank or dash alone is not a grade. Require the matching question
+// detail row, its empty answer fields, and evidence that this session exists.
+function verifiedUnanswered(parsed,det,col,source,raw){
+ const rows=det?.studentRows||[],pos=rows.findIndex(r=>r.rowIndex===source?.rowIndex&&String(r.name)===String(source?.name));
+ if(pos<0||!Number.isFinite(col?.max)||col.max<=0)return false;
+ const sheets=(parsed?.sheets||[]).filter(s=>String(s.name).toUpperCase()===String(col.label).toUpperCase());
+ if(sheets.length!==1)return false;
+ const sheet=sheets[0],h=(sheet.rows||[]).findIndex(r=>/name des lernenden|learner name|student name/i.test(String(r?.[0]||'')));
+ if(h<0)return false;
+ const detailRows=sheet.rows.slice(h+1).filter(r=>/^S\d+$/i.test(String(r?.[0]||'').trim()));
+ if(detailRows.length!==rows.length||detailRows.some((r,i)=>String(r[0]).trim().toUpperCase()!=='S'+(i+1)))return false;
+ const d=detailRows[pos];
+ if(d.slice(2).some(x=>x!==null&&x!==undefined&&String(x).trim()!==''))return false;
+ const n=numeric(raw),marker=numeric(sheet.rows?.[0]?.[1]);
+ if(n!==null)return marker!==null&&n===marker&&n>col.max;
+ const token=String(raw??'').trim();
+ if(!['','-','–','—','nicht beantwortet','not answered'].includes(token.toLowerCase()))return false;
+ const session=parsed?.sheets?.[det.sheetIndex]?.rows?.[source.rowIndex]||source.row||[];
+ const header=parsed?.sheets?.[det.sheetIndex]?.rows?.[det.headerRow]||[];
+ // An entirely blank session may be an absent participant.
+ return header.some((x,i)=>/^Q\d+$/i.test(String(x||'').trim())&&numeric(session[i])!==null);
+}
 function groupScores(parsed,det,group,source){
  const col=group.column,row=parsed?.sheets?.[det.sheetIndex]?.rows?.[source.rowIndex]||source.row||[];
  const raw=row[col.index],total=numeric(raw),valid=total!==null&&total>=0&&total<=col.max;
  let points=valid?detailPoints(parsed,det,col,source,total):null;
+ if(!valid&&verifiedUnanswered(parsed,det,col,source,raw))points=new Map(Array.from({length:col.max},(_,i)=>[i+1,0]));
  if(points===null&&valid&&(total===0||total===col.max))points=new Map(Array.from({length:col.max},(_,i)=>[i+1,total===0?0:1]));
  const message=points?'':points===false?'Excel gesamt '+total+'/'+col.max+' P.; Detailwerte oder Teilnehmerfolge widersprüchlich. Bitte Original prüfen.':valid?'Excel gesamt '+total+'/'+col.max+' P.; Einzelpunkte nicht eindeutig exportiert. Lücken anhand des Originals manuell bewerten.':'Gesamtpunkte fehlen oder sind ungültig; Original prüfen.';
  return group.sub.map(({item,gaps})=>({itemId:item.id,source:item.source,question:col.label,original:raw??'',max:maximum(item),score:points?gaps.reduce((s,n)=>s+points.get(n),0):null,message,gaps}));
 }
-const api={taskRef,gapList,plan,groupScores};
+const api={taskRef,gapList,plan,groupScores,verifiedUnanswered};
 root.SchulcockpitGroupedV3338=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -110,7 +110,8 @@ function numericBonusRows(priv,items,selectedById,strictScore,answerStatus){
    const raw=src[col.index],n=strictScore(raw);
    if(raw===null||raw===undefined||raw===''){
     // Unknown is not a zero. Require explicit evidence, not an empty Excel cell.
-    rows.push({studentId:student.id,itemId:it.id,score:null,question:col.label});continue;
+    if(grouped.verifiedUnanswered(ct.parsed,ct.detection,col,student,raw))rows.push({studentId:student.id,itemId:it.id,score:0,question:col.label,verifiedEmpty:true});
+    else rows.push({studentId:student.id,itemId:it.id,score:null,question:col.label});continue;
    }
    if(n===null||n<0||n>max){
     const status=typeof answerStatus==='function'?answerStatus(ct,student,col.label,raw)?.status:'unknown';

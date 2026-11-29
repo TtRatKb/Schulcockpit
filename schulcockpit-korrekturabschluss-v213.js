@@ -30,6 +30,7 @@ v212AnswerStatus=function(ct,student,label,raw){
   const sheet=ct?.parsed?.sheets?.find(x=>x.name.toUpperCase()===String(label||'').toUpperCase());
   const value=v210StrictScore(raw),code=v210StrictScore(sheet?.rows?.[0]?.[1]);
   if(!ct?.detection?.sourceV210||!col||!sheet)return {status:'unknown'};
+  if(window.SchulcockpitGroupedV3338?.verifiedUnanswered(ct.parsed,ct.detection,col,student,raw))return {status:'not-answered'};
   if(value===null||code===null||!Number.isFinite(col.max)||value!==code||value<=col.max)
     return {status:'not-marker'};
   const detail=v213Detail(ct,student,label);
