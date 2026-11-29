@@ -36,7 +36,7 @@ function diagnosticMarkup(result){
  // Ordinary blank point cells are self-explanatory. Cell-specific problems
  // are shown on the cells themselves. Only non-cell issues need a list.
  const review=(result.pendingRows||[]).map(r=>({...r,issues:r.issues.filter(i=>core.isActionableIssue(i)&&!i.itemId)})).filter(r=>r.issues.length);
- return '<p class="microcopy v3341-hint">Leere Punktefelder (–) sind noch offen. Pastellrote Zellen zeigen einen Prüfhinweis beim Darüberfahren.</p>'+
+ return '<p class="microcopy v3341-hint">Pastellrote Zellen müssen noch korrigiert oder überprüft werden. Eine gespeicherte 0 ist keine offene Bewertung.</p>'+
  (review.length?'<details class="v3338-diagnose"><summary><strong>'+review.length+' übergeordnete Prüfhinweise</strong></summary>'+
  review.map(r=>'<div class="v3338-diagnostic-row"><strong>'+safe(names.get(r.id)||r.id)+'</strong>'+r.issues.map(i=>'<div>'+safe(i.reason)+'</div>').join('')+'</div>').join('')+'</details>':'')+
  (result.excludedRows?.length?'<details class="v3338-diagnose"><summary>'+result.excluded+' nicht in dieser Statistik – Gründe</summary>'+result.excludedRows.map(r=>'<div><strong>'+safe(names.get(r.id)||r.id)+'</strong> · '+safe(r.reason)+'</div>').join('')+'</details>':'');
@@ -47,6 +47,11 @@ function taskMarkup(result){
  (result.tasks||[]).map(t=>'<tr><td><strong>'+safe(t.label)+'</strong><small>'+safe(t.competency)+'</small>'+(t.taskText?'<details><summary>Aufgabenstellung</summary><p style="white-space:pre-wrap">'+safe(t.taskText)+'</p></details>':'')+'</td><td class="'+(t.zeroPct>50?'v3338-flag':'')+'">'+(t.zeroPct===null?'–':percent(t.zeroPct))+' ('+t.zero+'/'+t.count+')'+(t.open?' · '+t.open+' offen':'')+'</td><td>'+(t.averagePct===null?'–':percent(t.averagePct))+'</td><td>'+t.remaining+' Aufgaben · '+safe(core.fmt(t.remainingMax))+' P.'+(!t.remaining?'<strong class="v3338-flag"> Kein regulärer Nachweis mehr!</strong>':'')+'</td></tr>').join('')+'</tbody></table></div></details>';
 }
 function badText(result){return result.badPct===null?'–':result.bad+' / '+result.done+' ('+percent(result.badPct)+')';}
+function quotePreview(before,after){
+ if(!before||!after)return '';
+ const delta=before.badPct===null||after.badPct===null?'': ' · '+(after.badPct>before.badPct?'+':'')+core.fmt(after.badPct-before.badPct)+' Prozentpunkte';
+ return 'Note 5/6: '+badText(before)+' → '+badText(after)+delta+' · '+(after.badPct===null?'Noch keine vollständigen Arbeiten':after.warning?'Warnschwelle '+core.fmt(after.warningThreshold)+' % überschritten':'Warnschwelle '+core.fmt(after.warningThreshold)+' % nicht überschritten')+(before.provisional||after.provisional?' · vorläufig':'');
+}
 function statusText(result){return (result.provisional?'Vorläufig · '+result.done+' von '+result.expected+' erwarteten vergleichbaren Arbeiten bewertet; '+result.pending+' offen, '+result.awaiting+' Nachschreiben, '+result.unassigned+' Zuordnung(en) ungeklärt. ':result.done?'Abgeschlossen für diese Vergleichsgruppe. ':'Noch keine vergleichbaren fertigen Arbeiten. ')+(result.badPct===null?'':result.warning?'Warnschwelle '+core.fmt(result.warningThreshold)+' % überschritten.':'Warnschwelle '+core.fmt(result.warningThreshold)+' % nicht überschritten.');}
 function countMarkup(result){
  const internal=v202Grade(cls(exam()?.classId))<=7;
@@ -66,7 +71,7 @@ function countMarkup(result){
   '<span><strong data-v3320-done>'+result.done+'</strong> fertig</span>'+
   '<span><strong data-v3320-pending>'+result.pending+'</strong> noch unvollständig</span>'+
   '<span><strong data-v3320-excluded>'+result.excluded+'</strong> nicht vergleichbar / nicht teilgenommen</span>'+
-  '<span>Note 5/6: <strong data-v3320-bad>'+safe(badText(result))+'</strong></span>'+
+  '<span>Note 5/6: <strong data-v3320-bad>'+safe(badText(result))+'</strong></span><button type="button" class="secondary small" data-v3346-next-open>Zur nächsten offenen Zelle</button>'+ 
   '<span>Ø Note: <strong data-v3320-average>'+safe(decimal(result.averageGrade))+'</strong></span>'+
   '<span>Ø Punkte: <strong data-v3338-pct>'+(result.average===null?'–':percent(result.average))+'</strong></span>'+
   '<span><strong data-v3320-close>'+result.close+'</strong> bis 1 P. vor besserer Note</span>'+
@@ -133,7 +138,7 @@ function rowLabels(result,root=document){
   label.classList.remove('v3338-flag','v3320-near');label.title='';
   const r=byId.get(sid);
   if(!r){
-   const issues=(pending.get(sid)||[]).filter(core.isActionableIssue);
+   const issues=(pending.get(sid)||[]).filter(i=>i.itemId||core.isActionableIssue(i));
    // Never put a list of missing tasks into the narrow sticky name column.
    label.textContent=excluded.has(sid)?'Nicht in Statistik':'';
    label.title=excluded.get(sid)||'';
@@ -208,7 +213,7 @@ function editingMarkup(item){
    'Welche Lücken? <input data-v3320-description maxlength="150" placeholder="z. B. Lücken 2, 6, 9" value="'+safe(description)+'"></label></div>'+
   '<div class="v3320-editor-actions"><button type="button" class="primary small" data-v3320-save>Übernehmen</button>'+
   '<button type="button" class="secondary small" data-v3320-cancel>Abbrechen</button>'+
-  '<span class="microcopy" data-v3320-message role="status"></span></div>'+
+  '<span class="microcopy" data-v3320-message role="status"></span></div><p data-v3346-quote-preview class="microcopy" aria-live="polite"></p>'+ 
   '<p class="microcopy">Die Vorschau verändert noch keine Ergebnisse. Bei Bonuslücken muss anschließend der tatsächlich erzielte Bonusanteil pro Kind geprüft werden.</p></div>';
 }
 function message(value){
@@ -242,9 +247,13 @@ function preview(){
  try{
   const draft=propose();
   message(draft.changed?'Änderung nur als Vorschau angezeigt.':'Keine Änderung.');
-  refresh(stats(draft.analysis),draft.changed);
+  const before=stats(currentAnalysis()),after=stats(draft.analysis);
+  const quote=root?.querySelector('[data-v3346-quote-preview]');
+  if(quote)quote.textContent=quotePreview(before,after);
+  refresh(after,draft.changed);
  }catch(error){
   message('Bitte prüfen: '+(error.message||error));
+  const quote=root?.querySelector('[data-v3346-quote-preview]');if(quote)quote.textContent='';
   refresh(stats(currentAnalysis()),false);
  }
 }
@@ -294,7 +303,7 @@ async function saveChange(){
  const text='Aufgabe „'+(draft.item.label||id)+'“ als '+modeText+' werten?\n'+
   'Reguläre Maximalpunkte danach: '+core.fmt(draft.regularMax)+' P.\n'+
   'Vollständig bewertete Arbeiten: '+before.done+' → '+after.done+
-  '\nNote 5/6: '+before.bad+' → '+after.bad+
+  '\n'+quotePreview(before,after)+
   (missingCompetences.length?'\nAchtung: '+missingCompetences.map(c=>c.text||c.id).join(', ')+
     ' hat danach keine regulären Aufgaben mehr (nur Bonus).':'')+
   (draft.dependencyWarnings?.length?'\n'+draft.dependencyWarnings.join('\n'):'')+
@@ -364,6 +373,14 @@ wire=function(){
  document.querySelector('[data-v3338-warning]')?.addEventListener('change',async e=>{
   const n=Number(e.target.value);if(!Number.isFinite(n)||n<0||n>100)return;
   state.settings.examBadGradeWarningV3338=n;await saveState();render();
+ });
+ document.querySelector('[data-v3346-next-open]')?.addEventListener('click',()=>{
+  const fields=[...document.querySelectorAll('.v221-matrix td.v3338-cell-issue input')].filter(el=>!el.disabled&&!el.readOnly&&el.getClientRects().length);
+  const open=fields.filter(el=>el.value.trim()===''||el.value.trim()==='–'||el.value.trim()==='-');
+  const candidates=open.length?open:fields;
+  if(!candidates.length){alert('Keine offenen Korrekturzellen in dieser Ansicht.');return;}
+  const last=document.querySelector('[data-v3346-last-open]'),i=candidates.indexOf(last),next=candidates[(i+1)%candidates.length];
+  last?.removeAttribute('data-v3346-last-open');next.setAttribute('data-v3346-last-open','');next.scrollIntoView({block:'nearest',inline:'center'});next.focus();
  });
  refresh(stats(currentAnalysis()),false);
  // Autosave modules update the point/bonus result text after the private write.
