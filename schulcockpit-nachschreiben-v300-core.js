@@ -113,7 +113,12 @@ function evaluate({batch,analysis,roster,linked,mapping,current,variant='standar
   const marks={},bonusMarks={},groupReview={};let valid=0;
   for(const it of split.direct){
    const col=mappings.get(it.id),raw=r.row?.[col.index];
-   const v=grouped.verifiedUnanswered(batch.parsed,batch.det,col,r,raw)?0:isScore(raw,itemMax(it));
+   const detail=(batch.parsed?.sheets||[]).find(sh=>String(sh.name).toUpperCase()===String(col.label).toUpperCase());
+   const marker=Number(String(detail?.rows?.[0]?.[1]??'').replace(',','.'));
+   const token=String(raw??'').trim().toLowerCase();
+   const missing=['','-','–','—','nicht beantwortet','not answered'].includes(token)
+    ||(Number.isFinite(marker)&&marker>col.max&&token!==''&&Number(token.replace(',','.'))===marker);
+   const v=grouped.verifiedUnanswered(batch.parsed,batch.det,col,r,raw)?0:missing?null:isScore(raw,itemMax(it));
    if(v!==null){
     (it.source==='classtime_bonus'?bonusMarks:marks)[it.id]=v;
     valid++;
