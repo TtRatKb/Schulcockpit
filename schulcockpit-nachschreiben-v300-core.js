@@ -112,7 +112,8 @@ function evaluate({batch,analysis,roster,linked,mapping,current,variant='standar
   seen.add(sid);
   const marks={},bonusMarks={},groupReview={};let valid=0;
   for(const it of split.direct){
-   const col=mappings.get(it.id),v=isScore(r.row?.[col.index],itemMax(it));
+   const col=mappings.get(it.id),raw=r.row?.[col.index];
+   const v=grouped.verifiedUnanswered(batch.parsed,batch.det,col,r,raw)?0:isScore(raw,itemMax(it));
    if(v!==null){
     (it.source==='classtime_bonus'?bonusMarks:marks)[it.id]=v;
     valid++;
