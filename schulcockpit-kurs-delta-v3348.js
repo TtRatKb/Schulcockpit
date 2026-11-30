@@ -13,14 +13,15 @@ function input(cid,year){
 function current(){return flow&&input(flow.cid,flow.year);}
 function prompt(i){
  const c=cls(i.courseId);
+ const blockedSlots=i.lessons.filter(l=>C.history(l)||(!l.planReference?.unitId&&C.prepared(l))).map(l=>l.date+'|'+Number(l.slot));
  const ctx={course:[c?.subject,c?.name].filter(Boolean).join(' '),courseId:i.courseId,schoolYear:i.schoolYear,today:i.today,
-  slots:i.slots.filter(s=>s.date>=i.today).map(s=>({date:s.date,slot:s.slot,period:s.period||''})),
+  slots:i.slots.filter(s=>s.date>=i.today&&!blockedSlots.includes(s.date+'|'+Number(s.slot))).map(s=>({date:s.date,slot:s.slot,period:s.period||''})),
   sequences:i.sequences.map(q=>({sequenceId:q.id,title:q.title,units:(q.plan||[]).filter(u=>!u.skippedThisYearV201).map(u=>{
    const ls=i.lessons.filter(l=>l.planReference?.unitId===u.id),locked=ls.some(C.history)||!!u.plannedDate&&u.plannedDate<i.today;
    return {unitId:u.id,date:u.plannedDate||'',slot:u.plannedSlotV272||null,title:u.title,content:u.content||'',objective:u.objective||'',material:u.material||'',competencyIds:u.competencyIdsV202||[],protected:locked,prepared:ls.some(C.prepared)||i.evidence.some(e=>e.unitId===u.id||ls.some(l=>l.id===e.lessonId))};
   })})),
   competencies:i.catalog.map(c=>({id:c.id,text:c.text,category:c.category||'',topic:c.topicTitle||''}))};
- return '# Schulcockpit – kursübergreifend innerhalb eines Fachkurses Reihenstunden ändern\n\n'+
+ return '# Schulcockpit – Reihenstunden eines Fachkurses reihenübergreifend ändern\n\n'+
  'Du erhältst den aktuellen Sollplan für EINEN Fachkurs mit allen Reihen, regulären Fachterminen und verbindlichen Kompetenz-IDs. Warte auf meine konkreten Änderungswünsche. Plane nicht ungefragt das ganze Schuljahr neu. Antworte nach meinem Auftrag mit einer kurzen Erläuterung und genau einem Änderungsblock.\n\n'+
  'Zulässige Operationen (kombinierbar, über verschiedene Reihen hinweg):\n'+
  '- insert: Neue Stunde an exakt einem angegebenen Fachtermin (date und slot aus slots) in einer vorhandenen Reihe (sequenceId) anlegen. Der Import schiebt dort belegte offene Stunden über Reihengrenzen hinweg nach hinten bis zur nächsten freien Lücke; keine zusätzlichen move-Operationen nötig. Wenn das Schuljahr voll ist, bleiben überschüssige alte Stunden ohne Termin aktiv.\n'+
