@@ -122,7 +122,7 @@ function preview(raw,i){
     if(l.date!==s.date&&l.presentationReady&&l.presentationSourceV177==='generated'){l.presentationReady=false;l.pptNeedsDateRefreshV311={oldDate:l.date,changedAt:i.today+'T12:00:00'};}
     l.date=s.date;l.slot=s.slot;l.period=s.period||'';l.timetableId=s.timetableId||'';l.sequenceId=q.id;l.unit=q.title;
     if(edited.has(id)){l.title=u.title;l.objective=u.objective||'';}
-    l.planReference={...l.planReference,unitId:id,title:u.title,plannedDate:s.date,content:u.content||'',objective:u.objective||'',material:u.material||'',notes:u.notes||'',autoMatched:false};
+    l.planReference=edited.has(id)?{...l.planReference,unitId:id,title:u.title,plannedDate:s.date,content:u.content||'',objective:u.objective||'',material:u.material||'',notes:u.notes||'',autoMatched:false}:{...l.planReference,plannedDate:s.date};
     delete l.scheduleParkedV275;
    }
   }
