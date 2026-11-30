@@ -33,7 +33,7 @@ function preview(raw,i){
   if(candidates.length!==1)throw Error('Termin nicht eindeutig oder nicht regulär: '+u.title+' · '+u.plannedDate+'. Bitte zuerst die bestehende Zuordnung prüfen.');
   const j=candidates[0].j;if(occupied.has(j))throw Error('Doppelte Soll-Belegung: '+u.plannedDate+'.');
   occupied.set(j,u.id);
-  if(linked(u.id).some(history))blocked.add(j);
+  if(linked(u.id).some(l=>history(l)||l.date&&l.date<i.today)||i.evidence.some(e=>(e.unitId===u.id||linked(u.id).some(l=>l.id===e.lessonId))&&e.status==='done'))blocked.add(j);
  }
  const allowed=new Set(i.catalog.map(c=>c.id));
  function patch(u,c,insert=false){
@@ -111,7 +111,7 @@ function preview(raw,i){
   }
   const s=u.plannedDate?slots.find(s=>s.date===u.plannedDate&&Number(s.slot)===Number(u.plannedSlotV272)):null;
   const existing=linked(id);
-  if(existing.some(history))throw Error('Geschützte Stundenkarte würde geändert: '+u.title);
+  if(existing.some(l=>history(l)||l.date&&l.date<i.today))throw Error('Geschützte Stundenkarte würde geändert: '+u.title);
   if(existing.filter(l=>!!l.date).length>1)throw Error('Mehrere aktive Stundenkarten für '+u.title+'. Bitte zuerst abgleichen.');
   for(const l of existing){
    if(!l.date&&existing.some(x=>x.date))continue;
