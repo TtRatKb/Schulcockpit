@@ -1,4 +1,4 @@
-/* V0.33.48 – course-wide ChatGPT planning delta UI. */
+/* V0.33.49 – course-wide ChatGPT planning delta UI. */
 (function(){
 'use strict';
 const C=SC_COURSE_DELTA_V3348;let flow=null,busy=false;
@@ -42,25 +42,28 @@ function open(cid,year){
  modal={type:'courseDeltaV3348'};render();
 }
 function capture(){const el=document.querySelector('[data-v3348-raw]');if(el&&flow)flow.raw=el.value;}
+// Textarea HTML parsing may strip an initial newline or normalize CRLF. Compare the actual parsed payload, not its surrounding prose or formatting.
+function payload(raw){return JSON.stringify(SC_DELTA_V3337.block(raw,'SCHULCOCKPIT_COURSE_PLAN_DELTA'));}
+function samePreview(checked,next,raw,checkedPayload){return !!checked&&checked.baseToken===next.baseToken&&payload(raw)===checkedPayload&&JSON.stringify(checked.changes)===JSON.stringify(next.changes)&&JSON.stringify(checked.sequences)===JSON.stringify(next.sequences)&&JSON.stringify(checked.lessons)===JSON.stringify(next.lessons);}
 function modalPage(){
  const c=cls(flow?.cid),p=flow?.preview;
  return '<div class="modal-backdrop" data-action="modal-close"><section class="modal modal-xwide" data-modal-stop><header class="modal-header"><div><span class="eyebrow">REIHENÜBERGREIFENDE PLANUNGSÄNDERUNGEN</span><h2>'+safe(c?.subject)+' '+safe(c?.name)+' · '+safe(flow?.year)+'</h2></div><button class="icon-button" data-action="modal-close">×</button></header><div class="modal-body">'+
  '<p>Kopiere den allgemeinen Prompt in ChatGPT und beschreibe dort, was du bis zu einem bestimmten Datum unterrichten möchtest. Die Antwort kann Stunden einschieben, einzelne Inhalte ändern oder offene Stunden aus der aktiven Planung nehmen. Keine vollständige Neuplanung erforderlich.</p>'+
  '<div class="v200-actions"><button type="button" class="primary" data-v3348-copy>ChatGPT-Prompt kopieren</button><button type="button" class="secondary" data-v3348-renew>Aktuellen Prompt neu erstellen</button></div>'+
- '<details><summary>Prompt anzeigen / manuell kopieren</summary><textarea rows="8" readonly data-v3348-prompt>'+safe(flow?.prompt)+'</textarea></details>'+
- '<label>ChatGPT-Antwort zurückimportieren<textarea rows="12" data-v3348-raw placeholder="Komplette Antwort mit SCHULCOCKPIT_COURSE_PLAN_DELTA einfügen …">'+safe(flow?.raw)+'</textarea></label>'+
+ '<details><summary>Prompt anzeigen / manuell kopieren</summary><textarea rows="8" readonly data-v3348-prompt style="display:block;width:100%;box-sizing:border-box;margin:10px 0;font-family:monospace">'+safe(flow?.prompt)+'</textarea></details>'+
+ '<label style="display:block;margin:16px 0 10px">ChatGPT-Antwort zurückimportieren<textarea rows="12" style="display:block;width:100%;min-height:220px;box-sizing:border-box;margin-top:8px;font-family:monospace;font-size:13px;resize:vertical" data-v3348-raw placeholder="Komplette Antwort mit SCHULCOCKPIT_COURSE_PLAN_DELTA einfügen …">'+safe(flow?.raw)+'</textarea></label>'+
  '<button type="button" class="secondary" data-v3348-check>Änderungen prüfen und Vorschau anzeigen</button>'+
  (flow?.error?'<p class="warnbox" role="alert">'+safe(flow.error)+'</p>':'')+
- (p?'<section class="detail-section"><h3>'+p.changes.length+' betroffene Soll-Stunden</h3><p>Neue Stunden und Verschiebungen sind getrennt sichtbar. Geparkte Stunden behalten ihre Inhalte, verknüpfte vorbereitete Folgestunden behalten ihre Dateien und IDs.</p><div style="overflow:auto;max-height:420px"><table class="v329-preview"><thead><tr><th>Änderung</th><th>Reihe / Thema</th><th>Bisher</th><th>Danach</th></tr></thead><tbody>'+
+ (p?'<section class="detail-section" data-v3348-preview><h3>'+p.changes.length+' betroffene Soll-Stunden</h3><p>Neue Stunden und Verschiebungen sind getrennt sichtbar. Geparkte Stunden behalten ihre Inhalte, verknüpfte vorbereitete Folgestunden behalten ihre Dateien und IDs.</p><div style="overflow:auto;max-height:420px"><table class="v329-preview"><thead><tr><th>Änderung</th><th>Reihe / Thema</th><th>Bisher</th><th>Danach</th></tr></thead><tbody>'+
  p.changes.map(r=>'<tr><td>'+safe(r.action)+(r.edited&&r.action!=='Inhalt ändern'?' · Inhalt ändern':'')+'</td><td><small>'+safe(r.sequence)+'</small><br>'+safe(r.title)+(r.edited&&r.oldTitle!==r.title?'<br><small>Vorher: '+safe(r.oldTitle)+'</small>':'')+'</td><td>'+safe(r.from||'–')+(r.fromSlot?' · '+r.fromSlot+'. Block':'')+'</td><td>'+safe(r.to||'Ohne Termin')+(r.slot?' · '+r.slot+'. Block':'')+'</td></tr>').join('')+
  '</tbody></table></div></section>':'')+
- '<p class="microcopy">Nur bestätigte Änderungen werden gespeichert. Ausgearbeitete Stunden können mit ihren Dateien verschoben, aber hier nicht inhaltlich überschrieben oder entfernt werden.</p><div class="v200-actions"><button class="secondary" data-action="modal-close">Abbrechen</button><button class="primary" data-v3348-apply '+(!p?'disabled':'')+'>Geprüfte Änderungen übernehmen</button></div></div></section></div>';
+ '<p class="microcopy">Nur bestätigte Änderungen werden gespeichert. Ausgearbeitete Stunden können mit ihren Dateien verschoben, aber hier nicht inhaltlich überschrieben oder entfernt werden.</p><div class="v200-actions"><button class="secondary" data-action="modal-close">Abbrechen</button><button class="primary" data-v3348-apply '+(!p?'disabled style="opacity:.5;cursor:not-allowed"':'')+'>Geprüfte Änderungen übernehmen</button></div></div></section></div>';
 }
-function check(){capture();flow.preview=null;flow.error='';try{flow.preview=C.preview(flow.raw,current());}catch(e){flow.error=e.message||String(e);}render();}
+function check(){capture();flow.preview=null;flow.checkedPayload=null;flow.error='';try{flow.preview=C.preview(flow.raw,current());flow.checkedPayload=payload(flow.raw);}catch(e){flow.error=e.message||String(e);}render();}
 async function apply(){
  if(busy||!flow?.preview)return;
  capture();const i=current(),p=C.preview(flow.raw,i);
- if(p.baseToken!==flow.preview.baseToken||JSON.stringify(p.changes)!==JSON.stringify(flow.preview.changes)||flow.raw!==flow.checkedRaw)throw Error('Antwort oder Planung geändert. Bitte Vorschau erneut prüfen.');
+ if(!samePreview(flow.preview,p,flow.raw,flow.checkedPayload))throw Error('Der geprüfte Änderungsblock oder die resultierende Planung hat sich tatsächlich geändert. Bitte Vorschau erneut prüfen.');
  if(!confirm(p.changes.length+' betroffene Soll-Stunden übernehmen? Vorherige Inhalte werden nicht endgültig gelöscht.'))return;
  const old={sequences:state.sequences,lessons:state.lessons};
  busy=true;
@@ -70,7 +73,8 @@ async function apply(){
   state.lessons=state.lessons.map(l=>ls.get(l.id)||l);
   const existing=new Set(state.lessons.map(l=>l.id));state.lessons.push(...p.lessons.filter(l=>!existing.has(l.id)));
   await saveState();
-  flow=null;modal=null;render();
+  const count=p.changes.length;flow=null;modal=null;render();
+  alert('Änderungen erfolgreich gespeichert: '+count+' betroffene Soll-Stunden. Reihenplanung und Stundenkarten wurden aktualisiert.');
  }catch(e){
   state.sequences=old.sequences;state.lessons=old.lessons;await saveState().catch(()=>{});throw e;
  }finally{busy=false;}
@@ -80,14 +84,15 @@ const oldWire=wire;wire=function(){oldWire();
  for(const b of document.querySelectorAll('[data-v3348-open]'))b.addEventListener('click',()=>open(b.dataset.v3348Open,b.dataset.v3348Year||v190PlanningYear()));
  document.querySelector('[data-v3348-copy]')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(flow.prompt);alert('Prompt kopiert. Jetzt in ChatGPT einfügen und deine Änderungswünsche beschreiben.');}catch{const el=document.querySelector('[data-v3348-prompt]');el.closest('details').open=true;el.select();}});
  document.querySelector('[data-v3348-renew]')?.addEventListener('click',()=>{capture();const i=current();flow.prompt=prompt(i);flow.originalToken=C.token(i);flow.preview=null;flow.error='';render();});
- document.querySelector('[data-v3348-check]')?.addEventListener('click',()=>{capture();flow.checkedRaw=flow.raw;check();});
- document.querySelector('[data-v3348-raw]')?.addEventListener('input',()=>{flow.preview=null;const b=document.querySelector('[data-v3348-apply]');if(b)b.disabled=true;});
+ const rawEl=document.querySelector('[data-v3348-raw]');if(rawEl&&flow)rawEl.value=flow.raw;
+ document.querySelector('[data-v3348-check]')?.addEventListener('click',check);
+ document.querySelector('[data-v3348-raw]')?.addEventListener('input',()=>{capture();flow.preview=null;flow.checkedPayload=null;const b=document.querySelector('[data-v3348-apply]');if(b){b.disabled=true;b.style.opacity='.5';}const v=document.querySelector('[data-v3348-preview]');if(v)v.hidden=true;});
  document.querySelector('[data-v3348-apply]')?.addEventListener('click',async e=>{e.currentTarget.disabled=true;try{await apply();}catch(err){flow.error=err.message||String(err);flow.preview=null;render();}finally{const b=document.querySelector('[data-v3348-apply]');if(b)b.disabled=!flow?.preview;}});
 };
 function button(cid,y){return '<button type="button" class="secondary" data-v3348-open="'+safe(cid)+'" data-v3348-year="'+safe(y)+'">Stunden mit ChatGPT einschieben / ändern</button>';}
 const oldSeq=sequencePanel;sequencePanel=function(q){const h=oldSeq(q);return q?h+'<section class="detail-section"><h3>Stunden reihenübergreifend ändern</h3>'+button(q.classId,v190SeqYear(q))+'</section>':h;};
 const oldView=sequencesView;sequencesView=function(){return oldView().replace(/(<button[^>]*data-v184-open-course="([^"]+)"[^>]*>[\s\S]*?<\/button>)/g,(m,all,cid)=>all+button(cid,v190PlanningYear()));};
-const oldRender=render;render=function(){oldRender();const b=document.querySelector('.brand small');if(b)b.textContent=state.settings.schoolYear+' · V0.33.48';};
-window.SchulcockpitCourseDeltaV3348={input,prompt,open};
+const oldRender=render;render=function(){oldRender();const b=document.querySelector('.brand small');if(b)b.textContent=state.settings.schoolYear+' · V0.33.49';};
+window.SchulcockpitCourseDeltaV3348={input,prompt,open,payload,samePreview};
 render();
 })();
