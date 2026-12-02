@@ -167,6 +167,12 @@ jobs:
         run: |
           set -euo pipefail
           nohup python3 -m http.server 8768 --bind 127.0.0.1 >/tmp/sc-v333x-http.log 2>&1 &
+          for attempt in {1..50}; do
+            curl --fail --silent http://127.0.0.1:8768/index.html >/dev/null && exit 0
+            sleep 0.1
+          done
+          cat /tmp/sc-v333x-http.log
+          exit 1
       - name: Exercise canonical lesson selection in Chrome
         run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/unterrichtsauswahl-v3331-browser.mjs
       - name: Exercise own lesson and local materials in Chrome

@@ -5,7 +5,7 @@ Stand: 02.12.2026 · maßgeblich ist der jeweils gemergte Stand auf `main`.
 | ID | Status | Nachweis / Restpunkt |
 |---|---|---|
 | S01 Performance und UI-Kontinuität | teilweise | V0.33.50 ersetzt den quadratischen Lesson-Lookup der Kompetenz-Integritätsprüfung durch einen linearen Index. Synthetische Baseline mit 5.000 Stunden/Nachweisen vor Änderung: Median 138,663 ms (7 Läufe, Node 22, gleiche Umgebung). Weitere Start-, Navigations-, Materialhub-, Korrektur- und Speicherbenchmarks bleiben offen. |
-| S02 Soll/Ist und Stundenkarten | teilweise | V329, V3331 sowie V3348/V3349 vorhanden. Kombinierte E2E-Abnahme T03–T06 bleibt offen. |
+| S02 Soll/Ist und Stundenkarten | teilweise | V0.33.51 erkennt nun auch reine Inhaltsänderungen, aktualisiert ausschließlich unbestätigte/unvorbereitete Karten und zeigt bei bestätigten oder vorbereiteten Karten einen Konflikt statt zu überschreiben. V329, V3331 sowie V3348/V3349 bleiben erhalten. Kombinierte E2E-Abnahme T04–T06 bleibt offen. |
 | S03 Wiederherstellung und Undo | teilweise | Lokale Rollbacks und private Sicherung vorhanden. Gezielte versionierte Wiederherstellungspunkte und T08-Gesamtfixture bleiben offen. |
 | S04 Unterbrechbare Assistenten | teilweise | Bestehende Draft-Module vorhanden; persistente Delta-Entwürfe über Navigation/Neustart fehlen laut Abnahme B04. |
 | S05 Regression und Abnahme | teilweise | Chrome-Dialogtests vorhanden. Echter Firefox-, Tastatur- und Small-Viewport-Lauf bleibt offen. |
