@@ -7,7 +7,7 @@ const profile=await mkdtemp(join(tmpdir(),'sc-v3352-'));
 const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox',
  '--disable-gpu','--remote-debugging-port='+port,'--remote-allow-origins=*',
  '--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
-let ws,id=0;const pending=new Map();
+let ws,id=0;const pending=new Map(),exceptions=[];
 const send=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;
  pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));});
 const evaluate=async expression=>{const r=(await send('Runtime.evaluate',
@@ -19,10 +19,12 @@ try{
   'http://127.0.0.1:'+port+'/json')).json()).find(x=>x.type==='page');}catch{}await sleep(100);}
  ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);
-  pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}};
+  pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}
+  if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params?.exceptionDetails?.exception?.description||m.params?.exceptionDetails?.text);};
  await send('Runtime.enable');await send('Page.enable');
  await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});
- for(let i=0;i<200&&!await evaluate("typeof SchulcockpitCourseDeltaV3348==='object'&&v186Ready");i++)await sleep(100);
+ let ready=false;for(let i=0;i<200&&!ready;i++){ready=await evaluate("typeof SchulcockpitCourseDeltaV3348==='object'&&v186Ready");if(!ready)await sleep(100);}
+ if(!ready){const loaded=await evaluate("[...document.scripts].slice(-8).map(x=>x.src)");throw Error('V3348 nicht geladen; '+JSON.stringify({loaded,exceptions}));}
  const first=await evaluate(`(async()=>{
   await fileStorePut('__v3352_old_state__',new File([JSON.stringify(state)],'old.json',{type:'application/json'}));
   state.settings.schoolYear='2026/27';state.classes=[{id:'draft-r5',subject:'Religion',name:'5x'}];
