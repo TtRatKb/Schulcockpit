@@ -49,3 +49,7 @@ Die Status A01–F04 werden dadurch nicht pauschal hochgestuft. Insbesondere ble
 Die Kompetenz-Integritätsprüfung suchte für jeden Nachweis die zugehörige Stundenkarte erneut in der vollständigen Stundenliste (quadratisches Wachstum). Eine reproduzierbare synthetische Baseline mit 5.000 Stunden und 5.000 Nachweisen ergab vor der Änderung in derselben Node-22-Umgebung einen Median von 138,663 ms über sieben Läufe. V0.33.50 baut pro Prüfung einmal einen Lesson-ID-Index auf und erhält alle bisherigen Mutations-, Schutz- und Rückgabesemantiken. Der bestehende Integritätstest enthält zusätzlich eine 5.000er-Regressionsfixture ohne willkürliche Zeitgrenze.
 
 S01 bleibt teilweise: Start, Navigation, Montagsmodus, Materialhub, Korrekturmatrix, Import, Speicherung sowie Fokus-/Scrollkontinuität benötigen weitere getrennte Messungen und Browserabnahmen.
+
+## Ergänzende Prüfung auf V0.33.51 / Reihenplan ↔ Stundenkarten
+
+Reine Änderungen an Titel, Inhalt, Ziel, Materialhinweis oder Notiz werden jetzt als speicherpflichtiger Kartenabgleich erkannt. Eine offene, weder bestätigte noch vorbereitete Karte übernimmt den aktuellen Reiheninhalt und bleibt als zu bestätigender Vorschlag markiert. Karten mit bewusster Unterrichtsauswahl oder Vorbereitung werden nicht verändert; stattdessen erscheint ein sichtbarer Konflikt. Gehaltene Stunden und Ist-Daten bleiben durch die bestehenden V329-Schutzregeln unverändert. Damit ist T03 automatisiert abgedeckt; die kombinierten T04–T06-E2E-Szenarien bleiben offen.

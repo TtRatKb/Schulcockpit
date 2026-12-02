@@ -92,4 +92,31 @@ assert.equal(withTrash.materials[0].fileKey,'original-blob','materials not delet
  assert.deepEqual(result.lessons.map(l=>l.slot),[1,2],
   'two same-day blocks receive distinct cards');
 }
-console.log('V329: Nov 11/Dec 2 cards, held history, PPT/files, reversible duplicates, conflicts, overflow, multiple blocks, idempotence OK');
+{
+ const sequence={id:'content-q',classId:'r5',title:'Psalmen',plan:[{
+  id:'content-u',plannedDate:'2026-12-02',plannedSlotV272:1,title:'Psalm 23 neu',
+  content:'Vertrauen und Angst vergleichen',objective:'Bilder des Vertrauens erklären',
+  material:'Psalmkarten.pdf',notes:'Operator erklären'}]};
+ const contentSlots=[{date:'2026-12-02',slot:1,timetableId:'r5-wed'}];
+ const stale={id:'content-card',classId:'r5',date:'2026-12-02',slot:1,status:'open',
+  title:'Psalm 23 alt',objective:'',materials:[],phasePlan:[],slides:[],prepTasks:[],
+  printPlan:[],plannedSteps:[],completedSteps:[],planReference:{unitId:'content-u',
+  title:'Psalm 23 alt',content:'Alter Vorschlag',autoMatched:true}};
+ const refreshed=Sync.propose({state:{lessons:[stale]},classId:'r5',
+  sequences:[sequence],slots:contentSlots,today:'2026-12-01'});
+ assert.equal(refreshed.issues.length,0);
+ assert.ok(refreshed.actions.some(x=>x.kind==='refresh'));
+ const card=refreshed.lessons.find(x=>x.id==='content-card');
+ assert.equal(card.title,'Psalm 23 neu');
+ assert.equal(card.planReference.content,'Vertrauen und Angst vergleichen');
+ assert.equal(card.planReference.material,'Psalmkarten.pdf');
+ assert.equal(card.planReference.autoMatched,true);
+ const confirmed=structuredClone(stale);
+ confirmed.teacherChoiceV3331={chosenAt:'2026-12-01T10:00:00Z',unitId:'content-u'};
+ const protectedResult=Sync.propose({state:{lessons:[confirmed]},classId:'r5',
+  sequences:[sequence],slots:contentSlots,today:'2026-12-01'});
+ assert.equal(protectedResult.issues.length,0);
+ assert.match(protectedResult.warnings.join(' '),/nicht automatisch überschrieben/);
+ assert.equal(protectedResult.lessons[0].title,'Psalm 23 alt');
+}
+console.log('V329: Nov 11/Dec 2 cards, held history, content refresh, PPT/files, reversible duplicates, conflicts, overflow, multiple blocks, idempotence OK');

@@ -35,7 +35,7 @@ function relevantCourses(){
 function banner(){
  if(!v186Ready||!['prep','week'].includes(view))return '';
  const entries=relevantCourses().map(({cid,y})=>({cid,y,p:inspect(cid,y)}))
-   .filter(x=>x.p&&(x.p.changed||x.p.issues.length));
+   .filter(x=>x.p&&(x.p.changed||x.p.issues.length||x.p.warnings?.length));
  if(!entries.length)return '';
  return '<section class="panel v329-banner" role="status">'+
   '<span class="eyebrow">REIHENPLANUNG ↔ STUNDENKARTEN</span>'+
@@ -47,7 +47,8 @@ function banner(){
    esc(classLabel(x.cid))+'</strong><span>'+x.p.changed+
    ' Kartenänderung'+(x.p.changed===1?'':'en')+
    (x.p.issues.length?' · '+x.p.issues.length+' Konflikt'+
-    (x.p.issues.length===1?'':'e'):'')+'</span>'+
+    (x.p.issues.length===1?'':'e'):'')+
+   (x.p.warnings?.length?' · '+x.p.warnings.length+' geschützter Inhalt':'')+'</span>'+
    '<button type="button" class="primary" data-v329-preview="'+esc(x.cid)+
    '" data-v329-year="'+esc(x.y)+'">Abgleich ansehen →</button></div>').join('')+
   '</div></section>';
@@ -68,12 +69,13 @@ sequencePanel=function(q){
  let html=oldSequencePanel(q);
  if(!q)return html;
  const p=inspect(q.classId,v190SeqYear(q));
- if(!p||!p.changed&&!p.issues.length)return html;
+ if(!p||!p.changed&&!p.issues.length&&!p.warnings?.length)return html;
  const alert='<section class="detail-section v329-sequence-notice">'+
   '<div><strong>Stundenkarten mit dem Sollplan abgleichen</strong>'+
   '<p>'+p.changed+' abweichende oder fehlende Stundenkarte'+
    (p.changed===1?'':'n')+(p.issues.length?' · '+p.issues.length+
-   ' nicht automatisch lösbare Konflikte':'')+
+   ' nicht automatisch lösbare Konflikte':'')+(p.warnings?.length?' · '+p.warnings.length+
+   ' geschützte Inhaltsabweichung':'')+
   '. Unterrichtsinhalte und Materialdateien bleiben dabei erhalten.</p></div>'+
   '<button type="button" class="primary" data-v329-preview="'+esc(q.classId)+
   '" data-v329-year="'+esc(v190SeqYear(q))+'">Abgleich prüfen →</button></section>';
@@ -92,7 +94,7 @@ const oldModal=modalHtml;
 modalHtml=function(){
  if(modal?.type!=='planCardSyncV329')return oldModal();
  const cid=modal.cid,y=modal.year,p=inspect(cid,y);
- const actions=p?.actions||[],issues=p?.issues||[],canApply=actions.length&&!issues.length;
+ const actions=p?.actions||[],issues=p?.issues||[],warnings=p?.warnings||[],canApply=actions.length&&!issues.length;
  return '<div class="modal-backdrop" data-action="modal-close">'+
   '<section class="modal modal-xwide v329-modal" data-modal-stop>'+
   '<header class="modal-header"><div><span class="eyebrow">STUNDENPLAN ABGLEICH</span>'+
@@ -104,6 +106,8 @@ modalHtml=function(){
    'und wandern samt Arbeitsblättern, Folien und Vorbereitung an den richtigen Termin.</p>'+
   (issues.length?'<div class="warnbox" role="alert"><strong>Bitte erst prüfen:</strong> '+
    issues.map(x=>esc(x)).join(' · ')+'</div>':'')+
+  (warnings.length?'<div class="warnbox"><strong>Geschützte Inhalte:</strong> '+
+   warnings.map(x=>esc(x)).join(' · ')+'</div>':'')+
   (actions.length?'<table class="v329-preview"><thead><tr><th>Änderung</th>'+
    '<th>Stunde</th><th>Bisher</th><th>Danach</th></tr></thead><tbody>'+
    actions.map(a=>'<tr><td>'+esc(actionText(a))+'</td>'+

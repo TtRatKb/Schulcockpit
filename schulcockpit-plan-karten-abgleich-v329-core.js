@@ -21,6 +21,11 @@ function weight(l){
  if(l.source==='manual')n+=15;
  return n;
 }
+function planContent(u){return {title:u?.title||'',content:u?.content||'',
+ objective:u?.objective||'',material:u?.material||'',notes:u?.notes||''};}
+function differs(l,u){const current=l?.planReference||{},next=planContent(u);
+ return Object.keys(next).some(k=>txt(current[k])!==txt(next[k]));}
+function contentProtected(l){return !!l?.teacherChoiceV3331?.chosenAt||weight(l)>0;}
 function toDate(start,n){
  const d=new Date(start+'T12:00:00');d.setDate(d.getDate()+n);
  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -29,7 +34,7 @@ function propose(input){
  const {state,classId,sequences=[],slots=[],today,forceUnitIds=[]}=input||{};
  if(!state||!classId||!today)throw Error('Fachkurs und aktuelles Datum fehlen.');
  const lessons=structuredClone(state.lessons||[]);
- const actions=[],issues=[],forced=new Set(forceUnitIds);
+ const actions=[],issues=[],warnings=[],forced=new Set(forceUnitIds);
  const units=sequences.flatMap(q=>(q.plan||[]).filter(u=>!u.skippedThisYearV201)
   .map(u=>({q,u})));
  const unique=new Set();
@@ -63,7 +68,7 @@ function propose(input){
   }
   used.add(key(chosen));assigned.set(u.id,{q,u,s:chosen});
  }
- if(issues.length)return {actions:[],issues,lessons,changed:0};
+ if(issues.length)return {actions:[],issues,warnings,lessons,changed:0};
  const currentById=new Map(lessons.map(l=>[l.id,l]));
  const preferred=new Map(),changes=new Map();
  const makeCard=({q,u,s})=>{
@@ -76,7 +81,7 @@ function propose(input){
    completedSteps:[],phasePlan:[],slides:[],prepTasks:[],materials:[],printPlan:[],
    planReference:{unitId:u.id,title:u.title||'',plannedDate:s.date,
     content:u.content||'',objective:u.objective||'',material:u.material||'',
-    notes:u.notes||'',autoMatched:false}};
+    notes:u.notes||'',autoMatched:true}};
   currentById.set(id,l);lessons.push(l);
   actions.push({kind:'create',id,title:u.title||'',from:'',to:s.date,slot:Number(s.slot)});
   return l;
@@ -115,10 +120,16 @@ function propose(input){
    primary=makeCard(hit);
   }
   preferred.set(u.id,primary.id);
+  const contentChanged=differs(primary,u);
+  if(contentChanged&&contentProtected(primary)){
+   warnings.push('Die bestätigte oder vorbereitete Stundenkarte „'+txt(primary.title||u.title)+
+    '“ weicht inhaltlich vom Reihenplan ab und wird nicht automatisch überschrieben.');
+  }
+  const refreshContent=contentChanged&&!contentProtected(primary);
   if(primary.date!==s.date||Number(primary.slot)!==Number(s.slot)||
      primary.timetableId!==s.timetableId)
-   changes.set(primary.id,{kind:'move',l:primary,q,u,s,title:u.title||''});
-  else changes.set(primary.id,{kind:'refresh',l:primary,q,u,s,title:u.title||''});
+   changes.set(primary.id,{kind:'move',l:primary,q,u,s,title:u.title||'',contentChanged:refreshContent,contentMismatch:contentChanged});
+  else changes.set(primary.id,{kind:'refresh',l:primary,q,u,s,title:u.title||'',contentChanged:refreshContent,contentMismatch:contentChanged});
   for(const extra of editable){
    if(extra.id===primary.id||!extra.date)continue;
    changes.set(extra.id,{kind:'park',l:extra,
@@ -160,7 +171,7 @@ function propose(input){
    }
   }
  }
- if(issues.length)return {actions:[],issues,lessons:structuredClone(state.lessons||[]),changed:0};
+ if(issues.length)return {actions:[],issues,warnings,lessons:structuredClone(state.lessons||[]),changed:0};
  for(const c of changes.values()){
   const l=c.l,oldDate=l.date||'';
   if(c.kind==='park'){
@@ -184,17 +195,20 @@ function propose(input){
    }
    l.sequenceId=q.id;l.unit=q.title;
    const oldRef=l.planReference||{};
-   l.planReference={...oldRef,unitId:u.id,
-    title:u.title||oldRef.title||'',plannedDate:s.date,
-    autoMatched:false};
-   if(!l.title||l.title==='Thema noch festlegen'||l.title===oldRef.title)
+   l.planReference={...oldRef,unitId:u.id,plannedDate:s.date,
+    ...(c.contentChanged?{title:u.title||'',content:u.content||'',
+     objective:u.objective||'',material:u.material||'',notes:u.notes||'',
+     autoMatched:true}:{autoMatched:oldRef.autoMatched===true})};
+   if(c.contentChanged||!c.contentMismatch&&(!l.title||l.title==='Thema noch festlegen'||l.title===oldRef.title))
     l.title=u.title||l.title;
-   if(!l.objective&&u.objective)l.objective=u.objective;
+   if(c.contentChanged||!c.contentMismatch&&!l.objective&&u.objective)l.objective=u.objective||'';
+   if(c.contentChanged)actions.push({kind:'refresh',id:l.id,title:u.title||'',
+    from:s.date,to:s.date,slot:Number(s.slot)});
    delete l.scheduleParkedV275;
   }
  }
- return {actions,issues,lessons,changed:actions.length};
+ return {actions,issues,warnings,lessons,changed:actions.length};
 }
-return {propose,historical,weight};
+return {propose,historical,weight,differs,contentProtected};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_PLAN_CARD_SYNC_V329;
