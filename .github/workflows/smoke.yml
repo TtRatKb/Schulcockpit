@@ -163,21 +163,26 @@ jobs:
           node --test tests/klausur-diagnose-v3338.test.cjs tests/klausur-sammelfragen-v3338.test.cjs tests/sammelwertung-v3339.test.cjs
           node --test tests/korrektur-ergaenzungen-v3344.test.cjs
           node tests/quellenmatrix-v3337.test.cjs
-      - name: Exercise real lesson-selection and evidence dialogs in Chrome
+      - name: Start Chrome dialog test server
         run: |
           set -euo pipefail
-          export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
-          python3 -m http.server 8768 --bind 127.0.0.1 >/tmp/sc-v333x-http.log 2>&1 &
-          server_pid=$!
-          trap 'kill "$server_pid" || true' EXIT
-          node tests/unterrichtsauswahl-v3331-browser.mjs
-          node tests/eigener-unterricht-v3332-browser.mjs
-          node tests/kompetenznachweise-v3333-browser.mjs
-          node tests/leb-kompetenzen-v3334-browser.mjs
-          node tests/klausur-leb-v3335-browser.mjs
-          node tests/delta-v3337-browser.mjs
-          node tests/klausur-sammelfragen-v3338-browser.mjs
-          node tests/korrekturdiagnose-v3338-browser.mjs
+          nohup python3 -m http.server 8768 --bind 127.0.0.1 >/tmp/sc-v333x-http.log 2>&1 &
+      - name: Exercise canonical lesson selection in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/unterrichtsauswahl-v3331-browser.mjs
+      - name: Exercise own lesson and local materials in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/eigener-unterricht-v3332-browser.mjs
+      - name: Exercise competency evidence in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/kompetenznachweise-v3333-browser.mjs
+      - name: Exercise private LEB competency matrix in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/leb-kompetenzen-v3334-browser.mjs
+      - name: Exercise exam to LEB evidence in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/klausur-leb-v3335-browser.mjs
+      - name: Exercise validated delta imports in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/delta-v3337-browser.mjs
+      - name: Exercise grouped questions in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/klausur-sammelfragen-v3338-browser.mjs
+      - name: Exercise correction diagnostics in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/korrekturdiagnose-v3338-browser.mjs
       - name: Run isolated Chrome smoke test
         run: |
           set -euo pipefail
