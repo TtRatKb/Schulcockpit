@@ -1,4 +1,4 @@
-/* V0.33.49 – course-wide ChatGPT planning delta UI. */
+/* V0.33.52 – course-wide planning delta with restart-safe local draft. */
 (function(){
 'use strict';
 const C=SC_COURSE_DELTA_V3348;let flow=null,busy=false,draftTimer=null,
