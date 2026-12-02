@@ -43,3 +43,9 @@ V0.33.37 ergänzt sichere Delta-Rückimporte, umfassendere Nachweisbindungen, vo
 Die zwischenzeitlichen Klausurversionen V0.33.38–V0.33.43 erfüllen die Diagnose- und Bedienanforderungen aus #156 weitgehend. Ergänzend geprüft und umgesetzt sind nun eine frei konfigurierbare 5/6-Warnschwelle (Standard 30 %, Warnung strikt darüber), eine ausdrücklich bestätigungspflichtige Nichtwertungs-Simulation, Aufgabenabhängigkeiten im Gesamt- und Miniimport sowie die erneute Prüfmarkierung verknüpfter LEB-Nachweise. Der Browsertest belegt, dass Vorschau und Speicherung die vorhandenen Rohpunkte nicht verändern.
 
 Die Status A01–F04 werden dadurch nicht pauschal hochgestuft. Insbesondere bleiben D03 wegen der fehlenden Religion-6/7-Konferenzvollquelle und F04 wegen des fehlenden echten Firefox-UI-Laufs teilweise. Die vorhandenen Firefox-Profil-, Transfer- und Wiederherstellungstests sind kein Ersatz für eine Firefox-Binary.
+
+## Ergänzende Prüfung auf V0.33.50 / Performance-Etappe S01
+
+Die Kompetenz-Integritätsprüfung suchte für jeden Nachweis die zugehörige Stundenkarte erneut in der vollständigen Stundenliste (quadratisches Wachstum). Eine reproduzierbare synthetische Baseline mit 5.000 Stunden und 5.000 Nachweisen ergab vor der Änderung in derselben Node-22-Umgebung einen Median von 138,663 ms über sieben Läufe. V0.33.50 baut pro Prüfung einmal einen Lesson-ID-Index auf und erhält alle bisherigen Mutations-, Schutz- und Rückgabesemantiken. Der bestehende Integritätstest enthält zusätzlich eine 5.000er-Regressionsfixture ohne willkürliche Zeitgrenze.
+
+S01 bleibt teilweise: Start, Navigation, Montagsmodus, Materialhub, Korrekturmatrix, Import, Speicherung sowie Fokus-/Scrollkontinuität benötigen weitere getrennte Messungen und Browserabnahmen.

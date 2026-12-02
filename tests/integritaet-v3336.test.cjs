@@ -19,4 +19,8 @@ assert.equal(ev[0].schoolYear,year);
 assert.equal(ev[0].coverageScope,'partial');
 const moved=[{id:'m',lessonId:'move',status:'planned',lessonBindingV3337:{lessonId:'move',date:'2026-11-30',slot:1,unitId:'u1',choiceAt:'a',execution:'',actualMode:''}}],ml=[{id:'move',date:'2026-12-02',slot:2,planReference:{unitId:'u1'},teacherChoiceV3331:{chosenAt:'a'}}];C.reconcile(moved,ml,()=>year);assert.equal(moved[0].status,'planned');assert.equal(moved[0].movementHistoryV3337.length,1);
 const replaced=[{id:'r',lessonId:'move',status:'planned',lessonBindingV3337:{lessonId:'move',date:'2026-12-02',slot:2,unitId:'u1',choiceAt:'a',execution:'',actualMode:''}}];ml[0].planReference.unitId='u2';C.reconcile(replaced,ml,()=>year);assert.equal(replaced[0].status,'review_required');
+const largeLessons=Array.from({length:5000},(_,i)=>({id:'large-'+i,date:'2026-12-02',slot:i%8,planReference:{unitId:'unit-'+i}}));
+const largeEvidence=largeLessons.map((l,i)=>({id:'e-'+i,lessonId:l.id,schoolYear:year,coverageScope:'partial',status:'planned',lessonBindingV3337:{lessonId:l.id,date:l.date,slot:l.slot,unitId:l.planReference.unitId,choiceAt:'',execution:'',actualMode:''}}));
+assert.equal(C.reconcile(largeEvidence,largeLessons,()=>year,'2026-12-02T00:00:00.000Z'),0);
+assert.equal(largeEvidence[4999].status,'planned');
 console.log('integritaet-v3336: CRU catalog, completeness, partial coverage and cancellation guard OK');
