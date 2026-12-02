@@ -185,6 +185,8 @@ jobs:
         run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/klausur-leb-v3335-browser.mjs
       - name: Exercise validated delta imports in Chrome
         run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/delta-v3337-browser.mjs
+      - name: Exercise restart-safe course delta draft in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/kurs-delta-draft-v3352-browser.mjs
       - name: Exercise grouped questions in Chrome
         run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/klausur-sammelfragen-v3338-browser.mjs
       - name: Exercise correction diagnostics in Chrome

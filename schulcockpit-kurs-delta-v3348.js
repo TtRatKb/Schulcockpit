@@ -1,8 +1,52 @@
 /* V0.33.49 – course-wide ChatGPT planning delta UI. */
 (function(){
 'use strict';
-const C=SC_COURSE_DELTA_V3348;let flow=null,busy=false;
+const C=SC_COURSE_DELTA_V3348;let flow=null,busy=false,draftTimer=null,
+ draftQueue=Promise.resolve(),restoreTicket=0;
+const DRAFT_PREFIX='__sc_course_delta_v3352__:';
 const safe=x=>esc(String(x??''));
+const draftKey=(cid,year)=>DRAFT_PREFIX+cid+'|'+v190NormYear(year);
+function draftWarning(err){
+ console.warn('Kursdelta-Entwurf nicht gespeichert:',err);
+ if(!flow)return;
+ flow.error='Der aktuelle Entwurf konnte nicht lokal gespeichert werden. Bitte den Importtext vor dem Schließen separat sichern.';
+ render();
+}
+function draftSnapshot(){return flow?{schema:'schulcockpit.course-delta.draft.v1',
+ savedAt:new Date().toISOString(),cid:flow.cid,year:flow.year,raw:String(flow.raw||''),
+ originalToken:flow.originalToken||''}:null;}
+function persistDraft(value=draftSnapshot()){
+ if(!value)return draftQueue;
+ draftQueue=draftQueue.catch(()=>{}).then(async()=>{
+  const raw=JSON.stringify(value);
+  if(raw.length>2*1024*1024)throw Error('Kursdelta-Entwurf überschreitet 2 MB.');
+  await fileStorePut(draftKey(value.cid,value.year),new File([raw],
+   'Kursdelta-Entwurf.json',{type:'application/json'}));
+ }).catch(draftWarning);
+ return draftQueue;
+}
+function scheduleDraft(){
+ if(draftTimer)clearTimeout(draftTimer);
+ const value=draftSnapshot();
+ draftTimer=setTimeout(()=>{draftTimer=null;void persistDraft(value);},250);
+}
+async function restoreDraft(ticket){
+ try{
+  await draftQueue.catch(()=>{});
+  if(!flow||ticket!==restoreTicket)return;
+  const rec=await fileStoreGet(draftKey(flow.cid,flow.year));
+  if(!rec?.blob||!flow||ticket!==restoreTicket)return;
+  const data=JSON.parse(await rec.blob.text());
+  if(data.schema!=='schulcockpit.course-delta.draft.v1'||data.cid!==flow.cid||
+    v190NormYear(data.year)!==flow.year||typeof data.raw!=='string')return;
+  flow.raw=data.raw;flow.preview=null;flow.checkedPayload=null;
+  const changed=data.originalToken!==C.token(current());
+  flow.notice=changed?
+   'Entwurf wiederhergestellt. Der Kursplan hat sich seitdem geändert; bitte den Importblock anhand des neuen Prompts prüfen und erneut validieren.':
+   'Lokalen Entwurf vom '+new Date(data.savedAt).toLocaleString('de-DE')+' fortgesetzt.';
+  render();
+ }catch(e){console.warn('Kursdelta-Entwurf konnte nicht gelesen werden:',e);}
+}
 function input(cid,year){
  const c=cls(cid),y=v190NormYear(year),sequences=v190PlanningSequences(cid,y),unitIds=new Set(sequences.flatMap(q=>(q.plan||[]).map(u=>u.id)));
  return {courseId:cid,schoolYear:y,today:iso(new Date()),sequences,
@@ -38,8 +82,10 @@ function open(cid,year){
  const i=input(cid,year);
  if(!i.sequences.length)return alert('Bitte zuerst mindestens eine Reihe für diesen Fachkurs anlegen.');
  if(!i.slots.some(s=>s.date>=i.today))return alert('Für diesen Kurs sind keine zukünftigen regulären Fachtermine hinterlegt.');
- flow={cid,year:i.schoolYear,raw:'',preview:null,originalToken:C.token(i),prompt:prompt(i),error:''};
+ const ticket=++restoreTicket;
+ flow={cid,year:i.schoolYear,raw:'',preview:null,originalToken:C.token(i),prompt:prompt(i),error:'',notice:''};
  modal={type:'courseDeltaV3348'};render();
+ void restoreDraft(ticket);
 }
 function capture(){const el=document.querySelector('[data-v3348-raw]');if(el&&flow)flow.raw=el.value;}
 // Textarea HTML parsing may strip an initial newline or normalize CRLF. Compare the actual parsed payload, not its surrounding prose or formatting.
@@ -53,11 +99,12 @@ function modalPage(){
  '<details><summary>Prompt anzeigen / manuell kopieren</summary><textarea rows="8" readonly data-v3348-prompt style="display:block;width:100%;box-sizing:border-box;margin:10px 0;font-family:monospace">'+safe(flow?.prompt)+'</textarea></details>'+
  '<label style="display:block;margin:16px 0 10px">ChatGPT-Antwort zurückimportieren<textarea rows="12" style="display:block;width:100%;min-height:220px;box-sizing:border-box;margin-top:8px;font-family:monospace;font-size:13px;resize:vertical" data-v3348-raw placeholder="Komplette Antwort mit SCHULCOCKPIT_COURSE_PLAN_DELTA einfügen …">'+safe(flow?.raw)+'</textarea></label>'+
  '<button type="button" class="secondary" data-v3348-check>Änderungen prüfen und Vorschau anzeigen</button>'+
+ (flow?.notice?'<p class="okbox" role="status">'+safe(flow.notice)+'</p>':'')+
  (flow?.error?'<p class="warnbox" role="alert">'+safe(flow.error)+'</p>':'')+
  (p?'<section class="detail-section" data-v3348-preview><h3>'+p.changes.length+' betroffene Soll-Stunden</h3><p>Neue Stunden und Verschiebungen sind getrennt sichtbar. Geparkte Stunden behalten ihre Inhalte, verknüpfte vorbereitete Folgestunden behalten ihre Dateien und IDs.</p><div style="overflow:auto;max-height:420px"><table class="v329-preview"><thead><tr><th>Änderung</th><th>Reihe / Thema</th><th>Bisher</th><th>Danach</th></tr></thead><tbody>'+
  p.changes.map(r=>'<tr><td>'+safe(r.action)+(r.edited&&r.action!=='Inhalt ändern'?' · Inhalt ändern':'')+'</td><td><small>'+safe(r.sequence)+'</small><br>'+safe(r.title)+(r.edited&&r.oldTitle!==r.title?'<br><small>Vorher: '+safe(r.oldTitle)+'</small>':'')+'</td><td>'+safe(r.from||'–')+(r.fromSlot?' · '+r.fromSlot+'. Block':'')+'</td><td>'+safe(r.to||'Ohne Termin')+(r.slot?' · '+r.slot+'. Block':'')+'</td></tr>').join('')+
  '</tbody></table></div></section>':'')+
- '<p class="microcopy">Nur bestätigte Änderungen werden gespeichert. Ausgearbeitete Stunden können mit ihren Dateien verschoben, aber hier nicht inhaltlich überschrieben oder entfernt werden.</p><div class="v200-actions"><button class="secondary" data-action="modal-close">Abbrechen</button><button class="primary" data-v3348-apply '+(!p?'disabled style="opacity:.5;cursor:not-allowed"':'')+'>Geprüfte Änderungen übernehmen</button></div></div></section></div>';
+ '<p class="microcopy">Nur bestätigte Änderungen werden gespeichert. Ausgearbeitete Stunden können mit ihren Dateien verschoben, aber hier nicht inhaltlich überschrieben oder entfernt werden.</p><div class="v200-actions"><button class="danger-lite" data-v3348-discard>Entwurf verwerfen …</button><button class="secondary" data-action="modal-close">Später fortsetzen</button><button class="primary" data-v3348-apply '+(!p?'disabled style="opacity:.5;cursor:not-allowed"':'')+'>Geprüfte Änderungen übernehmen</button></div></div></section></div>';
 }
 function check(){capture();flow.preview=null;flow.checkedPayload=null;flow.error='';try{flow.preview=C.preview(flow.raw,current());flow.checkedPayload=payload(flow.raw);}catch(e){flow.error=e.message||String(e);}render();}
 async function apply(){
@@ -73,7 +120,10 @@ async function apply(){
   state.lessons=state.lessons.map(l=>ls.get(l.id)||l);
   const existing=new Set(state.lessons.map(l=>l.id));state.lessons.push(...p.lessons.filter(l=>!existing.has(l.id)));
   await saveState();
-  const count=p.changes.length;flow=null;modal=null;render();
+  const count=p.changes.length,key=draftKey(flow.cid,flow.year);
+  if(draftTimer){clearTimeout(draftTimer);draftTimer=null;}
+  await draftQueue.catch(()=>{});await fileStoreDelete(key);
+  flow=null;modal=null;render();
   alert('Änderungen erfolgreich gespeichert: '+count+' betroffene Soll-Stunden. Reihenplanung und Stundenkarten wurden aktualisiert.');
  }catch(e){
   state.sequences=old.sequences;state.lessons=old.lessons;await saveState().catch(()=>{});throw e;
@@ -83,16 +133,22 @@ const oldModal=modalHtml;modalHtml=function(){return modal?.type==='courseDeltaV
 const oldWire=wire;wire=function(){oldWire();
  for(const b of document.querySelectorAll('[data-v3348-open]'))b.addEventListener('click',()=>open(b.dataset.v3348Open,b.dataset.v3348Year||v190PlanningYear()));
  document.querySelector('[data-v3348-copy]')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(flow.prompt);alert('Prompt kopiert. Jetzt in ChatGPT einfügen und deine Änderungswünsche beschreiben.');}catch{const el=document.querySelector('[data-v3348-prompt]');el.closest('details').open=true;el.select();}});
- document.querySelector('[data-v3348-renew]')?.addEventListener('click',()=>{capture();const i=current();flow.prompt=prompt(i);flow.originalToken=C.token(i);flow.preview=null;flow.error='';render();});
+ document.querySelector('[data-v3348-renew]')?.addEventListener('click',()=>{capture();const i=current();flow.prompt=prompt(i);flow.originalToken=C.token(i);flow.preview=null;flow.error='';flow.notice='Prompt und Basistoken wurden auf den aktuellen Kursplan aktualisiert.';scheduleDraft();render();});
  const rawEl=document.querySelector('[data-v3348-raw]');if(rawEl&&flow)rawEl.value=flow.raw;
  document.querySelector('[data-v3348-check]')?.addEventListener('click',check);
- document.querySelector('[data-v3348-raw]')?.addEventListener('input',()=>{capture();flow.preview=null;flow.checkedPayload=null;const b=document.querySelector('[data-v3348-apply]');if(b){b.disabled=true;b.style.opacity='.5';}const v=document.querySelector('[data-v3348-preview]');if(v)v.hidden=true;});
+ document.querySelector('[data-v3348-raw]')?.addEventListener('input',()=>{capture();flow.preview=null;flow.checkedPayload=null;flow.notice='';scheduleDraft();const b=document.querySelector('[data-v3348-apply]');if(b){b.disabled=true;b.style.opacity='.5';}const v=document.querySelector('[data-v3348-preview]');if(v)v.hidden=true;});
+ document.querySelector('[data-v3348-discard]')?.addEventListener('click',async()=>{
+  if(!confirm('Diesen lokalen Kursdelta-Entwurf wirklich verwerfen?'))return;
+  const key=draftKey(flow.cid,flow.year);if(draftTimer){clearTimeout(draftTimer);draftTimer=null;}
+  await draftQueue.catch(()=>{});await fileStoreDelete(key);flow=null;modal=null;render();
+ });
  document.querySelector('[data-v3348-apply]')?.addEventListener('click',async e=>{e.currentTarget.disabled=true;try{await apply();}catch(err){flow.error=err.message||String(err);flow.preview=null;render();}finally{const b=document.querySelector('[data-v3348-apply]');if(b)b.disabled=!flow?.preview;}});
 };
 function button(cid,y){return '<button type="button" class="secondary" data-v3348-open="'+safe(cid)+'" data-v3348-year="'+safe(y)+'">Stunden mit ChatGPT einschieben / ändern</button>';}
 const oldSeq=sequencePanel;sequencePanel=function(q){const h=oldSeq(q);return q?h+'<section class="detail-section"><h3>Stunden reihenübergreifend ändern</h3>'+button(q.classId,v190SeqYear(q))+'</section>':h;};
 const oldView=sequencesView;sequencesView=function(){return oldView().replace(/(<button[^>]*data-v184-open-course="([^"]+)"[^>]*>[\s\S]*?<\/button>)/g,(m,all,cid)=>all+button(cid,v190PlanningYear()));};
-const oldRender=render;render=function(){oldRender();const b=document.querySelector('.brand small');if(b)b.textContent=state.settings.schoolYear+' · V0.33.49';};
-window.SchulcockpitCourseDeltaV3348={input,prompt,open,payload,samePreview};
+const oldRender=render;render=function(){oldRender();const b=document.querySelector('.brand small');if(b)b.textContent=state.settings.schoolYear+' · V0.33.52';};
+window.SchulcockpitCourseDeltaV3348={input,prompt,open,payload,samePreview,draftKey,
+ flushDraft:async()=>{if(draftTimer){clearTimeout(draftTimer);draftTimer=null;await persistDraft();}await draftQueue;}};
 render();
 })();

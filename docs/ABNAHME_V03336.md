@@ -53,3 +53,7 @@ S01 bleibt teilweise: Start, Navigation, Montagsmodus, Materialhub, Korrekturmat
 ## Ergänzende Prüfung auf V0.33.51 / Reihenplan ↔ Stundenkarten
 
 Reine Änderungen an Titel, Inhalt, Ziel, Materialhinweis oder Notiz werden jetzt als speicherpflichtiger Kartenabgleich erkannt. Eine offene, weder bestätigte noch vorbereitete Karte übernimmt den aktuellen Reiheninhalt und bleibt als zu bestätigender Vorschlag markiert. Karten mit bewusster Unterrichtsauswahl oder Vorbereitung werden nicht verändert; stattdessen erscheint ein sichtbarer Konflikt. Gehaltene Stunden und Ist-Daten bleiben durch die bestehenden V329-Schutzregeln unverändert. Damit ist T03 automatisiert abgedeckt; die kombinierten T04–T06-E2E-Szenarien bleiben offen.
+
+## Ergänzende Prüfung auf V0.33.52 / fortsetzbarer Kursdelta-Entwurf
+
+Der reihenübergreifende Kursdelta-Dialog speichert Importtext und Basistoken lokal in IndexedDB, getrennt nach Fachkurs und Schuljahr. Beim erneuten Öffnen nach Navigation oder Browserneustart wird der Text wiederhergestellt. Eine zwischenzeitlich geänderte Planung verwirft jede alte Vorschau und verlangt eine erneute Validierung gegen den aktuellen Prompt. Erfolgreicher Commit und bestätigtes Verwerfen löschen den Entwurf erst nach abgeschlossenem Schreibvorgang. Damit ist der Kursdelta-Anteil von B04/T09 abgedeckt; Kompetenzdelta, Korrektur und die kombinierte Gesamtfixture bleiben offen.
