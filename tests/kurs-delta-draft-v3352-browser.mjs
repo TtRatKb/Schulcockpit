@@ -65,5 +65,6 @@ try{
   console.log('::error title=V3352 browser result::'+JSON.stringify(second));throw Error(JSON.stringify(second));
  }
  console.log('V3352 browser: course delta draft survives reload, detects stale base and discards cleanly OK');
+}catch(error){console.log('::error title=V3352 browser exception::'+String(error?.stack||error));throw error;
 }finally{ws?.close();chrome.kill('SIGTERM');await new Promise(r=>chrome.once('exit',r));
  await sleep(200);await rm(profile,{recursive:true,force:true});}
