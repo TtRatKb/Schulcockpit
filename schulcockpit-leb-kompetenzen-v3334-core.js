@@ -15,6 +15,7 @@ const SC_LEB_COMPETENCIES_V3334=(function(){
     if(!ALLOWED.has(r?.status))throw Error('Ungültiger Kompetenzstatus.');
    }
   }
+  if(typeof SC_LEB_ROSTER_V3353!=='undefined')SC_LEB_ROSTER_V3353.validate(rec);
   return true;
  }
  function setRating(rec,evidenceId,studentId,status,note='',date=''){
