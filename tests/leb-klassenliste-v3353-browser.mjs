@@ -10,6 +10,18 @@ try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('ht
  document.querySelector('.v248-private .section-head [data-v3353-entry]').click();
  await wait(()=>!!document.querySelector('[data-v3353-activate]'));
  document.querySelector('[data-v3353-device]').checked=true;document.querySelector('[data-v3353-backup-confirm]').checked=true;document.querySelector('[data-v3353-activate]').click();
+ const ile='ile-2627-h1-r5-01';
+ await wait(()=>!!document.querySelector('[data-v3353-rate="'+ile+'|p1|NB"]'));
+ const ileDefault=document.querySelector('[data-v3355-mode]').value==='ile'&&document.querySelectorAll('.v3354-competencies [data-v3353-rate$="|E"]').length===6;
+ document.querySelector('[data-v3353-rate="'+ile+'|p1|NB"]').click();
+ await wait(async()=>{const r=await v200PrivateGet(key);return r.manualAssessmentsV3353?.['2026/27']?.[ile]?.p1?.[0]?.status==='NB'&&document.querySelector('[data-v3353-status]')?.textContent.includes('gespeichert');});
+ document.querySelector('[data-v3354-mapping]').click();
+ document.querySelector('[data-v3354-map-row="0"]').value=ile;
+ document.querySelector('[data-v3354-map-save]').click();
+ await wait(()=>state.assessments[0].ileRubricLinksV3355?.[0]?.competencyId===ile&&document.querySelector('[data-v3353-status]')?.textContent.includes('Zuordnungen gespeichert'));
+ const ileMapped=document.querySelector('[data-v3353-rate="'+ile+'|p1|E"]').closest('tr').textContent.includes('Synthetische Klassenarbeit');
+ const house=()=>{const el=document.querySelector('[data-v3355-mode]');el.value='house';el.dispatchEvent(new Event('change',{bubbles:true}));};
+ house();
  await wait(()=>!!document.querySelector('[data-v3353-rate="'+comp+'|p1|TE"]'));
  const automatic=document.querySelector('.v3354-body').textContent.includes('Synthetische Klassenarbeit')&&document.querySelector('.v3354-body').textContent.includes('Teilnachweis');
  const isPage=view==='lebRosterV3354'&&modal===null&&!!document.querySelector('main .v3354-leb-page');
@@ -28,7 +40,7 @@ try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('ht
  await wait(async()=>{const r=await v200PrivateGet(key);return r.manualAssessmentsV3353?.['2026/27']?.[comp]?.p1?.length===2&&document.querySelector('[data-v3353-status]')?.textContent.includes('Nachprüfung');});
  const s=document.querySelector('[data-v3353-student]');s.value='p1';s.dispatchEvent(new Event('change',{bubbles:true}));
  const studentView=document.querySelector('.v3354-body').textContent.includes('Nachprüfung 1')&&document.querySelector('.v3354-body').textContent.includes('Synthetische Klassenarbeit');
- modal=null;render();SchulcockpitLebRosterV3353.open(cid,'p1');await wait(()=>!!document.querySelector('[data-v3353-rate="'+comp+'|p1|E"]'));
+ modal=null;render();SchulcockpitLebRosterV3353.open(cid,'p1');await wait(()=>!!document.querySelector('[data-v3353-rate="'+ile+'|p1|E"]'));const ilePersisted=document.querySelector('[data-v3353-rate="'+ile+'|p1|NB"]').getAttribute('aria-pressed')==='true';house();await wait(()=>!!document.querySelector('[data-v3353-rate="'+comp+'|p1|E"]'));
  const persisted=document.querySelector('.v3354-body').textContent.includes('Nachprüfung 1');
  const target=v204AllCourseCurriculum(cls(cid)).find(x=>x.id!==comp)?.id;
  document.querySelector('[data-v3354-mapping]').click();
@@ -40,5 +52,5 @@ try{let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('ht
  const remapped=mappedRow?.textContent.includes('Synthetische Klassenarbeit')&&!previousRow?.textContent.includes('Synthetische Klassenarbeit')&&state.assessments[0].evaluationV200.analysis.competencies[0].curriculumCompetencyId===comp;
  view='evaluation';render();const navEval=document.querySelector('.sidebar');navEval.scrollTop=0;const top=navEval.scrollTop===0;navEval.scrollTop=navEval.scrollHeight;const bottom=navEval.scrollTop>0;navEval.scrollTop=0;const evalScroll=top&&bottom&&navEval.scrollTop===0;
  const rec=await v200PrivateGet(key),exam=await v200PrivateGet(eid),normal=JSON.stringify(state);
- return {automatic,studentView,persisted,isPage,initial,next,prev,wrap,navScroll,retained,original,remapped,evalScroll,history:rec.manualAssessmentsV3353['2026/27'][comp].p1.map(x=>x.status).join(',')==='TE,E',secondOpen:!rec.manualAssessmentsV3353['2026/27'][comp].p2,raw:exam.scores.e1.A1===8,noLeak:!normal.includes('Synthetisch Alpha')&&!normal.includes('manualAssessmentsV3353'),version:document.querySelector('.brand small').textContent};
- }finally{modal=null;await v200PrivateDelete(v235Key(cid));await v200PrivateDelete(key);await v200PrivateDelete(eid);state=old;view=ov;modal=om;await saveState();render();}})()`);if(!Object.values(result).every(Boolean)||!result.version.includes('V0.33.54'))throw Error(JSON.stringify(result));console.log('V3353 browser: roster, live exam evidence, private click ratings, recheck, reopen and no public leak OK');}finally{ws?.close();chrome.kill('SIGTERM');await new Promise(r=>chrome.once('exit',r));await sleep(200);await rm(profile,{recursive:true,force:true});}
+ return {ileDefault,ileMapped,ilePersisted,automatic,studentView,persisted,isPage,initial,next,prev,wrap,navScroll,retained,original,remapped,evalScroll,history:rec.manualAssessmentsV3353['2026/27'][comp].p1.map(x=>x.status).join(',')==='TE,E',secondOpen:!rec.manualAssessmentsV3353['2026/27'][comp].p2,raw:exam.scores.e1.A1===8,noLeak:!normal.includes('Synthetisch Alpha')&&!normal.includes('manualAssessmentsV3353'),version:document.querySelector('.brand small').textContent};
+ }finally{modal=null;await v200PrivateDelete(v235Key(cid));await v200PrivateDelete(key);await v200PrivateDelete(eid);state=old;view=ov;modal=om;await saveState();render();}})()`);if(!Object.values(result).every(Boolean)||!result.version.includes('V0.33.55'))throw Error(JSON.stringify(result));console.log('V3353 browser: roster, live exam evidence, private click ratings, recheck, reopen and no public leak OK');}finally{ws?.close();chrome.kill('SIGTERM');await new Promise(r=>chrome.once('exit',r));await sleep(200);await rm(profile,{recursive:true,force:true});}

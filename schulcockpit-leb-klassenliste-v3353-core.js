@@ -2,6 +2,8 @@
 const SC_LEB_ROSTER_V3353=(function(){
 'use strict';
 const statuses=['E','TE','NNE'],key='manualAssessmentsV3353';
+const ILE=typeof SC_ILE_V3355!=='undefined'?SC_ILE_V3355:typeof module!=='undefined'&&module.exports?require('./schulcockpit-ile-v3355-core.js'):null;
+const allowed=(cid,status,year)=>statuses.includes(status)||(year==='2026/27'&&ILE?.isId(cid)&&ILE.statuses.includes(status));
 const ids=u=>[...(u?.competencyIdsV202||[]),...(u?.competencyIds||[]),...(u?.methodIds||[])];
 const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d);
 const yearOk=y=>/^\d{4}\/\d{2}$/.test(y);
@@ -17,9 +19,9 @@ function validate(rec){
     if(!sid||!Array.isArray(entries)||!entries.length||entries.length>1000)throw Error('Ungültige Nachprüfungen.');
     const seen=new Set();
     for(const e of entries){
-     if(!e.id||seen.has(e.id)||!statuses.includes(e.status)||!validDate(e.date)||!['initial','recheck'].includes(e.kind))throw Error('Ungültige Einzelbewertung.');
+     if(!e.id||seen.has(e.id)||!allowed(cid,e.status,year)||!validDate(e.date)||!['initial','recheck'].includes(e.kind))throw Error('Ungültige Einzelbewertung.');
      seen.add(e.id);
-     if(e.revisions!==undefined&&(!Array.isArray(e.revisions)||e.revisions.some(r=>!statuses.includes(r.status)||!validDate(r.date))))throw Error('Ungültige Bewertungshistorie.');
+     if(e.revisions!==undefined&&(!Array.isArray(e.revisions)||e.revisions.some(r=>!allowed(cid,r.status,year)||!validDate(r.date))))throw Error('Ungültige Bewertungshistorie.');
     }
    }
   }
@@ -27,7 +29,7 @@ function validate(rec){
  return true;
 }
 function rate(rec,{year,competencyId,studentId,status,date,recheck=false,id,now}){
- if(!rec?.activated||!yearOk(year)||!competencyId||!studentId||!statuses.includes(status)||!validDate(date)||!id||!now)throw Error('Private Bewertung nicht freigegeben oder ungültig.');
+ if(!rec?.activated||!yearOk(year)||!competencyId||!studentId||!allowed(competencyId,status,year)||!validDate(date)||!id||!now)throw Error('Private Bewertung nicht freigegeben oder ungültig.');
  for(const k of [year,competencyId,studentId])if(['__proto__','constructor','prototype'].includes(k))throw Error('Ungültige ID.');
  const all=rec[key]||=( {} ),ys=all[year]||={},cs=ys[competencyId]||={},rows=cs[studentId]||=[];
  const last=rows[rows.length-1];
@@ -79,12 +81,12 @@ function targetFor(exam,variantKey,r){
  const m=mappingFor(exam,variantKey,r);
  return m?m.competencyId:r.curriculumCompetencyId||'';
 }
-function mappingRows(exam,p,catalog){
+function mappingRows(exam,p,catalog,project=null){
  const known=new Set(catalog.map(c=>c.id)),out=[];
  const add=(an,variantKey,variantLabel)=>{
   for(const r of an?.competencies||[]){
    if(!r.id||an.competencies.filter(x=>x.id===r.id).length!==1)continue;
-   const target=targetFor(exam,variantKey,r),override=mappingFor(exam,variantKey,r);
+   const target=project?project.target(exam,variantKey,r):targetFor(exam,variantKey,r),override=project?project.link(exam,variantKey,r):mappingFor(exam,variantKey,r);
    out.push({examId:exam.id,variantKey,variantLabel,rubricId:r.id,text:r.text||r.id,fingerprint:fingerprint(r),original:r.curriculumCompetencyId||'',target:known.has(target)?target:'',confirmed:!!override,invalid:!!target&&!known.has(target)});
   }
  };
@@ -99,7 +101,7 @@ function setMapping(exam,row,target,catalog){
  entries.push({variantKey:row.variantKey,rubricId:row.rubricId,fingerprint:row.fingerprint,competencyId:target});
  return entries;
 }
-function examRows(exam,p,roster,catalog,compute,statusFor){
+function examRows(exam,p,roster,catalog,compute,statusFor,project=null){
  const byId=new Map(roster.map(s=>[s.id,s])),known=new Set(catalog.map(c=>c.id)),counts=new Map(),rows=[],issues={unlinked:0,open:0,variant:0,unmapped:0};
  for(const s of p.roster||[])if(s.classStudentId)counts.set(s.classStudentId,(counts.get(s.classStudentId)||0)+1);
  for(const s of p.roster||[]){
@@ -116,7 +118,7 @@ function examRows(exam,p,roster,catalog,compute,statusFor){
   const report=compute(an.items,an.competencies,score,p.gradingOverridesV267?.[s.id]||{},true,an.thresholds,statusFor);
   if(!report.complete||!(report.totalMax>0)){issues.open++;continue;}
   for(const r of report.competencies||[]){
-   const original=an.competencies.find(x=>x.id===r.id);if(!original){issues.unmapped++;continue;}const target=targetFor(exam,variantKey,original);if(!known.has(target)){issues.unmapped++;continue;}
+   const original=an.competencies.find(x=>x.id===r.id);if(!original){issues.unmapped++;continue;}const target=project?project.target(exam,variantKey,original):targetFor(exam,variantKey,original);if(!known.has(target)){issues.unmapped++;continue;}
    if(!(r.regularMax>0)||!Number.isFinite(r.pct))continue;
    const status={'erreicht':'E','teilweise erreicht':'TE','noch nicht erreicht':'NNE'}[r.status];
    if(!status)continue;
@@ -137,6 +139,6 @@ function evidenceRows(rec,evidence,sid,cid,live,exams=[]){
  }
  return out;
 }
-return {statuses,key,manual,validate,rate,coverage,examAnalysis,examRows,evidenceRows,mappingRows,setMapping,targetFor,mappingFor};
+return {statuses,key,manual,validate,rate,coverage,examAnalysis,examRows,evidenceRows,mappingRows,setMapping,targetFor,mappingFor,fingerprint};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_LEB_ROSTER_V3353;
