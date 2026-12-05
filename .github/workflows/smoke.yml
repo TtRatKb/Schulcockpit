@@ -165,6 +165,8 @@ jobs:
           node tests/quellenmatrix-v3337.test.cjs
       - name: Private roster LEB ratings, rechecks and exam evidence
         run: node tests/leb-klassenliste-v3353.test.js
+      - name: Ersatzleistungen · Raster, gewichtete Teilnoten und Textbausteine
+        run: node tests/ersatzleistungen-v3356.test.js
       - name: Start Chrome dialog test server
         run: |
           set -euo pipefail

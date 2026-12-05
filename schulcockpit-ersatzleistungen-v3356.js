@@ -133,7 +133,15 @@ function body(f){return '<header class="rr-top"><div><strong>'+e(f.rec.template?
  (f.mode==='setup'?setup(f):f.mode==='return'?returns(f):correct(f));}
 function page(){return flow?'<div class="rr-shell" data-rr-root>'+body(flow)+'</div>':'<p>Kein Bewertungsbogen geöffnet.</p>';}
 function paint(f){if(current()!==f)return;const root=q('[data-rr-root]');if(!root)return;root.innerHTML=body(f);window.SchulcockpitDropV284?.enhance();}
-function update(f,fn,repaint=true){if(!active(f))return;const b=C.clone(value(f,f.sid));fn(b);f.rec.students[f.sid]=b;dirty(f);if(repaint)paint(f);}
+function update(f,fn,repaint=true){if(!active(f))return;const b=C.clone(value(f,f.sid));fn(b);f.rec.students[f.sid]=b;dirty(f);if(repaint)paint(f);else refreshProgress(f);}
+function refreshProgress(f){
+ const s=active(f);if(!s||!f.rec.template)return;
+ const p=studentProgress(f,s),b=value(f,s.id),done=f.roster.filter(x=>studentProgress(f,x).complete).length;
+ const counter=q('.rr-student span'),finish=q('[data-rr-action="finish"]'),option=q('[data-rr-student]')?.selectedOptions?.[0];
+ if(counter)counter.textContent=p.n+'/'+p.total+' Kriterien · '+done+'/'+f.roster.length+' fertig';
+ if(finish)finish.disabled=!(p.complete||b.status!=='present');
+ if(option)option.textContent=s.name+' · '+statusLabel(f,s);
+}
 function select(f,cid){f.cid=cid;f.showAll=false;paint(f);}
 function navigate(f,delta){const i=f.roster.findIndex(s=>s.id===f.sid),s=f.roster[i+delta];if(s){f.sid=s.id;f.showAll=false;paint(f);}else if(delta>0){f.mode='return';paint(f);}}
 function noteValue(f,b){const c=criterion(f);return c?(c.type==='text'?b.values[c.id]||'':b.notes[c.id]||''):b.sectionNotes[f.cid]||'';}
@@ -142,7 +150,7 @@ function changeNote(f,b,raw){
  if(c?.type==='text'){if(s.trim())b.values[c.id]=s;else delete b.values[c.id];}
  else if(c){b.notes[c.id]=s;}else{b.sectionNotes[f.cid]=s;}
 }
-function rate(f,cid,l){const c=C.criteria(f.rec.template).find(x=>x.id===cid);if(!c||!C.validValue(c,l))return;f.cid=cid;f.showAll=false;update(f,b=>{if(b.values[cid]===l)delete b.values[cid];else b.values[cid]=l;});}
+function rate(f,cid,l){const c=C.criteria(f.rec.template).find(x=>x.id===cid);if(!c||!C.validValue(c,l))return;f.cid=cid;f.showAll=false;update(f,b=>{if(b.values[cid]===l)delete b.values[cid];else b.values[cid]=l;});q('[data-rr-select="'+cid+'"]')?.focus();}
 function print(f,list){
  if(!list.length)return;
  const win=window.open('','_blank');if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');
@@ -163,7 +171,7 @@ async function action(f,a,el){
  if(a==='retry'){await flush(f);paint(f);return;}
  if(a==='backup'){if(!confirm('Private Sicherung enthält Leistungsdaten. Nicht in ChatGPT hochladen.'))return;if(!await flush(f))return;download('SENSIBEL_Ersatzleistung_'+v200SafeName(f.a.title)+'.json',new Blob([JSON.stringify({schema:'schulcockpit.private-assessment.v1',assessment:{id:f.id,title:f.a.title},data:await v200PrivateGet(f.id)},null,2)],{type:'application/json'}));return;}
  if(a==='prev'||a==='next'||a==='finish'){if(a==='finish'&&value(f,f.sid).status==='present'&&!studentProgress(f,active(f)).complete)return;if(!await flush(f))return;navigate(f,a==='prev'?-1:1);return;}
- if(a==='pagePrev'||a==='pageNext'){f.page+=a==='pagePrev'?-1:1;paint(f);return;}
+ if(a==='pagePrev'||a==='pageNext'){f.page+=a==='pagePrev'?-1:1;const pages=C.pages(f.rec.template,window.innerWidth,window.innerHeight);f.cid=pages[f.page]?.[0]?.criteria[0]?.id||f.cid;f.showAll=false;paint(f);return;}
  if(a==='more'){f.showAll=!f.showAll;paint(f);return;}
  if(a==='savePhrase'||a==='saveGeneric'){
   const input=q('[data-rr-note]'),c=criterion(f),b=value(f,f.sid),s=input?.value||'',selected=s.slice(input?.selectionStart||0,input?.selectionEnd||0).trim()||s.trim();
@@ -174,7 +182,7 @@ async function action(f,a,el){
  if(a==='printAll'){if(!await flush(f))return;print(f,f.roster.filter(s=>studentProgress(f,s).complete));}
 }
 function bind(f){
- const root=q('[data-rr-root]');if(!root||root.dataset.bound)return;root.dataset.bound='1';
+ const root=q('[data-rr-root]');if(!root||root.dataset.bound)return;root.dataset.bound='1';root.tabIndex=-1;queueMicrotask(()=>{if(current()===f&&document.activeElement===document.body)root.focus();});
  const guard=fn=>Promise.resolve().then(fn).catch(err=>{setStatus(f,err.message,true);alert(err.message);});
  root.addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b||b.disabled)return;
@@ -187,7 +195,7 @@ function bind(f){
   if(b.hasAttribute('data-rr-phrase')){
    const c=criterion(f),v=value(f,f.sid),all=c?C.suggestions(c,v.values[c.id],library(f)):library(f).filter(x=>!x.tag);
    const p=all[Number(b.dataset.rrPhrase)];if(!p)return;
-   if(f.rec.library.includes(p))p.count++;
+   if(f.rec.library.includes(p))p.count++;else if(p.tag!==undefined){const existing=f.rec.library.find(x=>x.text===p.text&&x.tag===p.tag&&x.levelLabel===p.levelLabel);if(existing)existing.count++;else if(f.rec.library.length<1500)f.rec.library.push({...p,count:1});}
    update(f,x=>changeNote(f,x,[noteValue(f,x),p.text].filter(Boolean).join(' ')));return;
   }
  });
@@ -207,7 +215,7 @@ function bind(f){
   if(t.matches('[data-rr-grade]'))update(f,b=>{if(t.value)b.grades[t.dataset.rrGrade]=t.value;else delete b.grades[t.dataset.rrGrade];});
   if(t.matches('[data-rr-final]'))update(f,b=>{b.finalGrade=t.value;});
   if(t.matches('[data-rr-points]')){const c=C.criteria(f.rec.template).find(c=>c.id===t.dataset.rrPoints),v=t.value===''?null:Number(t.value);if(v!==null&&!C.validValue(c,v)){alert('Punktzahl außerhalb des zulässigen Bereichs.');paint(f);return;}update(f,b=>{if(v===null)delete b.values[c.id];else b.values[c.id]=v;});}
-  if(t.matches('[data-rr-note]'))paint(f);
+  // Do not rerender on textarea blur: that would swallow button clicks and text selections.
  });
  root.addEventListener('keydown',ev=>{
   if(f.mode!=='correct'||!active(f)||value(f,f.sid).status!=='present'||ev.target.matches('input,textarea,select')||ev.altKey||ev.ctrlKey||ev.metaKey)return;
