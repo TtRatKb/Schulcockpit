@@ -97,6 +97,7 @@ async function validateFile(file){
   if(doc.getElementsByTagName('parsererror').length)throw Error('Beschädigtes XML: '+path);
   return doc;
  }
+ for(const path of required.slice(1))await parse(path);
  const ct=await parse('[Content_Types].xml');
  const main=[...ct.getElementsByTagNameNS('*','Override')].find(x=>x.getAttribute('PartName')==='/ppt/presentation.xml');
  if(!/^application\/vnd\.openxmlformats-officedocument\.presentationml\.(template|presentation)\.main\+xml$/.test(main?.getAttribute('ContentType')||''))throw Error('Keine gültige PowerPoint-Vorlage oder Präsentation.');
@@ -194,6 +195,12 @@ if(typeof document!=='undefined'){
   void mutate(async()=>{const cfg=normalize(state.settings),old=cfg.slots[id].fileKey;cfg.slots[id]={...cfg.slots[id],fileKey:'',fileName:''};await commit(cfg);await cleanup(old);});
  });
 }
-const api={KEY,LEGACY,PREFIX,SEASONS,seasonForDate,normalize,choose,signatures,checkManifest,validateFile,choice,masterRecord,summary,settingsHtml};
+
+function installVersion(){
+ const previous=render;
+ render=function(){previous();const mark=document.querySelector('.brand small');if(mark)mark.textContent=state.settings.schoolYear+' · V0.33.57';};
+ const mark=document.querySelector('.brand small');if(mark)mark.textContent=state.settings.schoolYear+' · V0.33.57';
+}
+const api={installVersion,KEY,LEGACY,PREFIX,SEASONS,seasonForDate,normalize,choose,signatures,checkManifest,validateFile,choice,masterRecord,summary,settingsHtml};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SC_PPT_DESIGNS_V3357=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
