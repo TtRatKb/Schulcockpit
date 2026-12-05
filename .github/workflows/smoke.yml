@@ -165,6 +165,8 @@ jobs:
           node tests/quellenmatrix-v3337.test.cjs
       - name: Private roster LEB ratings, rechecks and exam evidence
         run: node tests/leb-klassenliste-v3353.test.js
+      - name: Ersatzleistungen · Raster, gewichtete Teilnoten und Textbausteine
+        run: node tests/ersatzleistungen-v3356.test.js
       - name: Start Chrome dialog test server
         run: |
           set -euo pipefail
@@ -175,6 +177,8 @@ jobs:
           done
           cat /tmp/sc-v333x-http.log
           exit 1
+      - name: Exercise compact replacement-assessment rubric in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/ersatzleistungen-v3356-browser.mjs
       - name: Exercise canonical lesson selection in Chrome
         run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/unterrichtsauswahl-v3331-browser.mjs
       - name: Exercise own lesson and local materials in Chrome

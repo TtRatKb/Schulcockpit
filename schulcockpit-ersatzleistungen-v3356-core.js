@@ -1,0 +1,104 @@
+/* V0.33.56 – validated replacement rubric and feedback primitives. */
+const SC_REPLACEMENT_V3356=(function replacementCore(){
+'use strict';
+const SCHEMA='schulcockpit.replacement-rubric.v1',RECORD='schulcockpit.private-replacement.v1';
+const clone=o=>JSON.parse(JSON.stringify(o));
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o||{},k);
+const dict=v=>v&&typeof v==='object'&&!Array.isArray(v);
+const id=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(v)&&!['constructor','prototype'].includes(v);
+function str(v,max=500,empty=false){if(typeof v!=='string'||v.length>max||(!empty&&!v.trim()))throw Error('Ungültiger oder zu langer Text.');return v.trim();}
+function parse(raw){
+ let s=String(raw||'').trim();
+ const m=s.match(/<SCHULCOCKPIT_REPLACEMENT_IMPORT>\s*([\s\S]*?)\s*<\/SCHULCOCKPIT_REPLACEMENT_IMPORT>/);
+ if(m)s=m[1];else{const f=s.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);if(f)s=f[1];}
+ return validate(JSON.parse(s));
+}
+function validate(o){
+ if(!dict(o)||o.schema!==SCHEMA)throw Error('Unbekanntes Bewertungsraster-Schema.');
+ if(!['provided','proposed'].includes(o.origin)||!['none','weighted-grade'].includes(o.resultMode))throw Error('Herkunft oder Ergebnisart fehlt.');
+ if(!Array.isArray(o.sections)||!o.sections.length||o.sections.length>20)throw Error('1–20 Bewertungsbereiche erforderlich.');
+ const ids=new Set(),take=v=>{if(!id(v)||ids.has(v))throw Error('Bewertungs-IDs müssen eindeutig sein.');ids.add(v);return v;};
+ let count=0,sum=0;
+ const sections=o.sections.map(g=>{
+  if(!dict(g)||!Array.isArray(g.criteria)||!g.criteria.length)throw Error('Leerer Bewertungsbereich.');
+  const weight=o.resultMode==='weighted-grade'?g.weight:null;
+  if(o.resultMode==='weighted-grade'&&(!Number.isFinite(weight)||weight<=0||weight>100))throw Error('Ungültige Gewichtung.');
+  sum+=weight||0;
+  const group={id:take(g.id),title:str(g.title,180),weight,criteria:[]};
+  group.criteria=g.criteria.map(c=>{
+   count++;if(!dict(c))throw Error('Ungültiges Kriterium.');
+   const x={id:take(c.id),label:str(c.label,700),shortLabel:str(c.shortLabel||c.label,180),type:c.type,phrases:[]};
+   if(c.type==='scale'){
+    if(!Array.isArray(c.levels)||c.levels.length<2||c.levels.length>6)throw Error('2–6 Bewertungsstufen erforderlich.');
+    const seen=new Set();x.levels=c.levels.map(l=>{if(!dict(l)||!id(l.id)||seen.has(l.id))throw Error('Doppelte oder ungültige Stufe.');seen.add(l.id);return {id:l.id,label:str(l.label,100),shortLabel:str(l.shortLabel||l.label,25)};});
+   }else if(c.type==='points'){
+    if(!Number.isFinite(c.max)||c.max<=0||c.max>10000)throw Error('Ungültige Maximalpunktzahl.');x.max=c.max;
+   }else if(c.type!=='text')throw Error('Unbekannter Kriterientyp.');
+   if(c.phrases!==undefined){
+    if(!Array.isArray(c.phrases)||c.phrases.length>60)throw Error('Zu viele Textbausteine.');
+    x.phrases=c.phrases.map(p=>{
+     if(!dict(p)||typeof p.level!=='string'||(p.level!==''&&!x.levels?.some(l=>l.id===p.level)))throw Error('Textbaustein ohne gültige Bewertungsstufe.');
+     return {level:p.level,text:str(p.text,250)};
+    });
+   }
+   return x;
+  });
+  return group;
+ });
+ if(count>150)throw Error('Maximal 150 Kriterien.');
+ if(o.resultMode==='weighted-grade'&&Math.abs(sum-100)>1e-8)throw Error('Gewichtungen müssen zusammen 100 % ergeben.');
+ return {schema:SCHEMA,origin:o.origin,title:str(o.title,180),resultMode:o.resultMode,sections};
+}
+const blank=()=>({values:{},notes:{},sectionNotes:{},grades:{},finalGrade:'',status:'present'});
+const record=()=>({schema:RECORD,rev:0,template:null,students:{},library:[]});
+function criteria(t){return t.sections.flatMap(g=>g.criteria);}
+function validValue(c,v){if(c.type==='scale')return c.levels.some(l=>l.id===v);if(c.type==='points')return typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=c.max;return typeof v==='string'&&!!v.trim();}
+function grade(v){return ['1','2','3','4','5','6'].includes(v);}
+function weighted(t,b){return t.resultMode==='weighted-grade'&&t.sections.every(g=>grade(b.grades[g.id]))?t.sections.reduce((n,g)=>n+Number(b.grades[g.id])*g.weight/100,0):null;}
+function progress(t,b){
+ const all=criteria(t),n=all.filter(c=>validValue(c,b.values[c.id])).length;
+ const complete=b.status==='present'&&n===all.length&&(t.resultMode!=='weighted-grade'||(weighted(t,b)!==null&&grade(b.finalGrade)));
+ return {n,total:all.length,complete,started:n>0||Object.values(b.notes).some(Boolean)||Object.values(b.sectionNotes).some(Boolean)||Object.values(b.grades).some(Boolean)||!!b.finalGrade};
+}
+function normalized(s){return String(s||'').trim().toLocaleLowerCase('de-DE').replace(/\s+/g,' ');}
+function addPhrase(lib,c,level,text,generic=false){
+ text=str(text,250);const tag=generic?'':normalized(c.label);
+ const l={tag,level:generic?'':String(level||''),levelLabel:generic?'':normalized(c.levels?.find(x=>x.id===level)?.label||''),text,count:0};
+ if(lib.some(p=>p.tag===l.tag&&p.levelLabel===l.levelLabel&&normalized(p.text)===normalized(text)))return lib;
+ if(lib.length>=1500)throw Error('Textbaustein-Speicher voll.');
+ return [...lib,l];
+}
+function suggestions(c,level,lib){
+ const label=normalized(c.levels?.find(x=>x.id===level)?.label||''),tag=normalized(c.label);
+ const saved=lib.filter(p=>!p.tag||(p.tag===tag&&(!p.levelLabel||p.levelLabel===label))).sort((a,b)=>(b.count||0)-(a.count||0));
+ const out=[],seen=new Set();
+ for(const p of [...saved,...c.phrases.filter(p=>!p.level||p.level===level)]){const k=normalized(p.text);if(!seen.has(k)){seen.add(k);out.push(p);}}
+ return out;
+}
+function validateRecord(r){
+ if(!dict(r)||r.schema!==RECORD||!Number.isSafeInteger(r.rev)||r.rev<0||!dict(r.students)||!Array.isArray(r.library)||r.library.length>1500)throw Error('Ungültiges privates Raster-Backup.');
+ const t=r.template===null?null:validate(r.template);
+ if(!t&&Object.keys(r.students).length)throw Error('Bewertungen ohne Raster.');
+ const all=t?criteria(t):[],groups=t?.sections||[],students={};
+ for(const [sid,b] of Object.entries(r.students)){
+  if(!id(sid)||!dict(b)||!['present','missing','excluded'].includes(b.status)||!dict(b.values)||!dict(b.notes)||!dict(b.sectionNotes)||!dict(b.grades))throw Error('Ungültiger Bewertungsdatensatz.');
+  const next=blank();next.status=b.status;
+  for(const [k,v] of Object.entries(b.values)){const c=all.find(x=>x.id===k);if(!c||!validValue(c,v))throw Error('Ungültiger Bewertungswert.');next.values[k]=v;}
+  for(const [k,v] of Object.entries(b.notes)){if(!all.some(x=>x.id===k))throw Error('Unbekannter Bemerkungsschlüssel.');next.notes[k]=str(v,4000,true);}
+  for(const [k,v] of Object.entries(b.sectionNotes)){if(!groups.some(x=>x.id===k))throw Error('Unbekannter Bereich.');next.sectionNotes[k]=str(v,4000,true);}
+  for(const [k,v] of Object.entries(b.grades)){if(t.resultMode!=='weighted-grade'||!groups.some(x=>x.id===k)||!grade(v))throw Error('Ungültige Teilnote.');next.grades[k]=v;}
+  if(b.finalGrade!==''&&(t.resultMode!=='weighted-grade'||!grade(b.finalGrade)))throw Error('Ungültige Gesamtnote.');
+  next.finalGrade=b.finalGrade;students[sid]=next;
+ }
+ const library=r.library.map(p=>{if(!dict(p)||!Number.isSafeInteger(p.count)||p.count<0)throw Error('Ungültiger Textbaustein.');return {tag:str(p.tag,700,true),level:str(p.level,80,true),levelLabel:str(p.levelLabel,100,true),text:str(p.text,250),count:p.count};});
+ return {schema:RECORD,rev:r.rev,template:t,students,library};
+}
+function pages(t,w,h){
+ const wide=w>=970,rows=h>=650?7:h>=520?5:3;
+ const chunks=t.sections.flatMap(g=>{const out=[];for(let i=0;i<g.criteria.length;i+=rows)out.push({group:g,criteria:g.criteria.slice(i,i+rows),last:i+rows>=g.criteria.length});return out;});
+ const out=[];for(let i=0;i<chunks.length;i+=wide?2:1)out.push(chunks.slice(i,i+(wide?2:1)));return out;
+}
+return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,validValue,weighted,progress,addPhrase,suggestions,validateRecord,pages};
+})();
+if(typeof module!=='undefined'&&module.exports)module.exports=SC_REPLACEMENT_V3356;
+if(typeof window!=='undefined')window.SchulcockpitReplacementV3356=SC_REPLACEMENT_V3356;
