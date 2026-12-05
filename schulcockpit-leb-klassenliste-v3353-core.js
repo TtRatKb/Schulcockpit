@@ -60,10 +60,44 @@ function examAnalysis(exam,p,s){
  const assigned=(exam.files||[]).filter(f=>['alternative','inclusion','inclusion_makeup'].includes(f.roleV316)&&f.fileKey&&(p.examFileAssignmentsV316?.[f.fileKey]||[]).includes(s.classStudentId));
  const fileKey=explicit||(variant.startsWith('file:')?variant.slice(5):'');
  if(explicit&&variant.startsWith('file:')&&explicit!==variant.slice(5))return null;
- if(fileKey){if(!assigned.some(f=>f.fileKey===fileKey))return null;const an=p.variantAnalysesV317?.[fileKey];return an?{an,variant:'Sonderfassung'}:null;}
+ if(fileKey){if(!assigned.some(f=>f.fileKey===fileKey))return null;const an=p.variantAnalysesV317?.[fileKey];return an?{an,variant:'Sonderfassung',variantKey:'file:'+fileKey}:null;}
  if(assigned.length)return null;
- if(variant!=='standard'){const an=p.variantAnalysesV300?.[variant];return an?{an,variant:'Sonderfassung'}:null;}
- return exam.evaluationV200?.analysis?{an:exam.evaluationV200.analysis,variant:''}:null;
+ if(variant!=='standard'){const an=p.variantAnalysesV300?.[variant];return an?{an,variant:'Sonderfassung',variantKey:'makeup:'+variant}:null;}
+ return exam.evaluationV200?.analysis?{an:exam.evaluationV200.analysis,variant:'',variantKey:'standard'}:null;
+}
+// The LEB link is a teacher-confirmed projection only; never edit the exam rubric or its scores.
+function fingerprint(r){
+ const s=JSON.stringify([r.id,String(r.text||''),String(r.curriculumCompetencyId||'')]);let h=2166136261;
+ for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}
+ return (h>>>0).toString(36);
+}
+function mappingFor(exam,variantKey,r){
+ const entries=exam.lebCurriculumLinksV3354||[];
+ return entries.find(x=>x.variantKey===variantKey&&x.rubricId===r.id&&x.fingerprint===fingerprint(r))||null;
+}
+function targetFor(exam,variantKey,r){
+ const m=mappingFor(exam,variantKey,r);
+ return m?m.competencyId:r.curriculumCompetencyId||'';
+}
+function mappingRows(exam,p,catalog){
+ const known=new Set(catalog.map(c=>c.id)),out=[];
+ const add=(an,variantKey,variantLabel)=>{
+  for(const r of an?.competencies||[]){
+   if(!r.id||an.competencies.filter(x=>x.id===r.id).length!==1)continue;
+   const target=targetFor(exam,variantKey,r),override=mappingFor(exam,variantKey,r);
+   out.push({examId:exam.id,variantKey,variantLabel,rubricId:r.id,text:r.text||r.id,fingerprint:fingerprint(r),original:r.curriculumCompetencyId||'',target:known.has(target)?target:'',confirmed:!!override,invalid:!!target&&!known.has(target)});
+  }
+ };
+ add(exam.evaluationV200?.analysis,'standard','Reguläre Fassung');
+ for(const [k,an] of Object.entries(p.variantAnalysesV317||{}))add(an,'file:'+k,'Sonderfassung · '+((exam.files||[]).find(f=>f.fileKey===k)?.name||k));
+ for(const [k,an] of Object.entries(p.variantAnalysesV300||{}))if(k!=='standard')add(an,'makeup:'+k,'Nachschreibfassung');
+ return out;
+}
+function setMapping(exam,row,target,catalog){
+ if(row.examId!==exam.id||typeof target!=='string'||(target&&!catalog.some(c=>c.id===target)))throw Error('Ungültige Curriculum-Zuordnung.');
+ const entries=(exam.lebCurriculumLinksV3354||[]).filter(x=>x.variantKey!==row.variantKey||x.rubricId!==row.rubricId);
+ entries.push({variantKey:row.variantKey,rubricId:row.rubricId,fingerprint:row.fingerprint,competencyId:target});
+ return entries;
 }
 function examRows(exam,p,roster,catalog,compute,statusFor){
  const byId=new Map(roster.map(s=>[s.id,s])),known=new Set(catalog.map(c=>c.id)),counts=new Map(),rows=[],issues={unlinked:0,open:0,variant:0,unmapped:0};
@@ -74,7 +108,7 @@ function examRows(exam,p,roster,catalog,compute,statusFor){
   if((p.participationV210?.[s.id]||'present')!=='present'){issues.open++;continue;}
   const resolved=examAnalysis(exam,p,s);
   if(!resolved||member.learningSupport&&!resolved.variant){issues.variant++;continue;}
-  const {an,variant}=resolved;
+  const {an,variant,variantKey}=resolved;
   const hi=an.thresholds?.reachedMinPct,lo=an.thresholds?.partialMinPct;
   if(hi===null||lo===null||hi===''||lo===''||!Number.isFinite(Number(hi))||!Number.isFinite(Number(lo))||Number(lo)<0||Number(hi)>100||Number(lo)>Number(hi)){issues.unmapped++;continue;}
   if(!an.items?.length||!an.competencies?.length){issues.open++;continue;}
@@ -82,26 +116,27 @@ function examRows(exam,p,roster,catalog,compute,statusFor){
   const report=compute(an.items,an.competencies,score,p.gradingOverridesV267?.[s.id]||{},true,an.thresholds,statusFor);
   if(!report.complete||!(report.totalMax>0)){issues.open++;continue;}
   for(const r of report.competencies||[]){
-   if(!known.has(r.curriculumCompetencyId)){issues.unmapped++;continue;}
+   const original=an.competencies.find(x=>x.id===r.id);if(!original){issues.unmapped++;continue;}const target=targetFor(exam,variantKey,original);if(!known.has(target)){issues.unmapped++;continue;}
    if(!(r.regularMax>0)||!Number.isFinite(r.pct))continue;
    const status={'erreicht':'E','teilweise erreicht':'TE','noch nicht erreicht':'NNE'}[r.status];
    if(!status)continue;
-   rows.push({studentId:member.id,competencyId:r.curriculumCompetencyId,status,date:exam.date||'',examId:exam.id,rubricId:r.id,title:exam.title||exam.type||'Klassenarbeit',rubricText:r.text||r.id,variant,pct:r.pct});
+   rows.push({studentId:member.id,competencyId:target,status,date:exam.date||'',examId:exam.id,rubricId:r.id,title:exam.title||exam.type||'Klassenarbeit',rubricText:r.text||r.id,variant,variantKey,pct:r.pct});
   }
  }
  return {rows,issues};
 }
-function evidenceRows(rec,evidence,sid,cid,live){
+function evidenceRows(rec,evidence,sid,cid,live,exams=[]){
  const out=[];
  for(const e of evidence){
   if(e.competencyId!==cid||e.status!=='done')continue;
   const r=rec?.ratings?.[e.id]?.[sid];if(!r)continue;
   // Live exam results already appear individually. Never count them twice.
   if(e.assessmentId&&live.some(x=>x.examId===e.assessmentId&&x.rubricId===e.rubricCompetencyId))continue;
+  if(e.assessmentId){const a=exams.find(x=>x.id===e.assessmentId),r=a?.evaluationV200?.analysis?.competencies?.find(x=>x.id===e.rubricCompetencyId);if(r&&mappingFor(a,'standard',r))continue;}
   for(const v of [...(r.history||[]),r])if(statuses.includes(v.status))out.push({status:v.status,date:v.date||'',title:e.task||'Nachweis',scope:e.coverageScope==='full'?'gesamte Kompetenz':'Teilfähigkeit',stale:!!e.assessmentId||!!e.reviewReason,note:v.note||''});
  }
  return out;
 }
-return {statuses,key,manual,validate,rate,coverage,examAnalysis,examRows,evidenceRows};
+return {statuses,key,manual,validate,rate,coverage,examAnalysis,examRows,evidenceRows,mappingRows,setMapping,targetFor,mappingFor};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_LEB_ROSTER_V3353;
