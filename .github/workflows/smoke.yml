@@ -177,6 +177,8 @@ jobs:
           done
           cat /tmp/sc-v333x-http.log
           exit 1
+      - name: Exercise compact replacement-assessment rubric in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/ersatzleistungen-v3356-browser.mjs
       - name: Exercise canonical lesson selection in Chrome
         run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/unterrichtsauswahl-v3331-browser.mjs
       - name: Exercise own lesson and local materials in Chrome

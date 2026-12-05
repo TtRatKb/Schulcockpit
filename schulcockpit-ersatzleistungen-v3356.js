@@ -2,6 +2,7 @@
 (function replacementUI(){
 'use strict';
 const C=window.SchulcockpitReplacementV3356,KEY='replacementRubricV3356',PAGE='replacement-rubric-v3356';
+const recordKey=id=>'__sc_replacement_v3356__:'+id;
 let flow=null,openToken=0;
 const e=esc, q=(s,r=document)=>r.querySelector(s), qa=(s,r=document)=>[...r.querySelectorAll(s)];
 const current=()=>flow&&view===PAGE?flow:null;
@@ -15,9 +16,10 @@ function setStatus(f,text,error=false){f.status=text;f.error=error;const el=curr
 async function persist(f,snapshot,expected){
  const db=await v200PrivateOpen();
  try{return await new Promise((resolve,reject)=>{
-  const tx=db.transaction(V200_PRIVATE_STORE,'readwrite'),store=tx.objectStore(V200_PRIVATE_STORE),read=store.get(f.id);let err;
+  const tx=db.transaction(V200_PRIVATE_STORE,'readwrite'),store=tx.objectStore(V200_PRIVATE_STORE),read=store.get(recordKey(f.id));let err;
   read.onsuccess=()=>{try{
-   const record=read.result||v200DefaultPrivate(f.id);
+   const record=read.result||{assessmentId:recordKey(f.id),classId:f.a.classId,sourceAssessmentId:f.id};
+   if(record.classId!==f.a.classId||record.sourceAssessmentId!==f.id)throw Error('Privater Rasterdatensatz nicht eindeutig.');
    if((record[KEY]?.rev||0)!==expected)throw Error('Der Bewertungsbogen wurde in einem anderen Fenster geändert. Bitte lokale Sicherung erstellen und neu öffnen.');
    record[KEY]=C.validateRecord({...snapshot,rev:expected+1});record.updatedAt=new Date().toISOString();store.put(record);
   }catch(x){err=x;tx.abort();}};
@@ -46,8 +48,9 @@ async function open(id){
  if(current()&&!await flush(flow))return;
  const token=++openToken;
  try{
-  const [rec,roster]=await Promise.all([v200PrivateGet(id),v200PrivateGet(v235Key(a.classId))]);
+  const [rec,roster]=await Promise.all([v200PrivateGet(recordKey(id)),v200PrivateGet(v235Key(a.classId))]);
   if(token!==openToken)return;
+  if(rec[KEY]&&(rec.classId!==a.classId||rec.sourceAssessmentId!==id))throw Error('Raster gehört nicht zum gewählten Fachkurs.');
   const data=rec[KEY]?C.validateRecord(rec[KEY]):C.record();
   const members=roster?.schema==='schulcockpit.private-class-roster.v1'&&roster.classId===a.classId?roster.roster:[];
   v235ValidRoster(members);
@@ -55,7 +58,7 @@ async function open(id){
   const f={id,a,rec:data,roster:list,sid:list[0]?.id||'',cid:'',page:0,mode:data.template?'correct':'setup',edit:0,saved:0,pending:null,status:'Lokal · keine Schülerdaten an ChatGPT',error:false,others:[],preview:null,files:[],context:'',draft:'',showAll:false};
   if(data.template)f.cid=C.criteria(data.template)[0].id;
   flow=f;modal=null;view=PAGE;render();
-  const others=await Promise.all((state.assessments||[]).filter(x=>x.id!==id).map(async x=>{try{const p=await v200PrivateGet(x.id);return p[KEY]?{id:x.id,rec:C.validateRecord(p[KEY])}:null;}catch{return null;}}));
+  const others=await Promise.all((state.assessments||[]).filter(x=>x.id!==id).map(async x=>{try{const p=await v200PrivateGet(recordKey(x.id));return p[KEY]?{id:x.id,rec:C.validateRecord(p[KEY])}:null;}catch{return null;}}));
   f.others=others.filter(Boolean);if(current()===f&&f.mode==='setup')paint(f);
  }catch(err){alert('Bewertungsraster konnte nicht geöffnet werden: '+err.message);}
 }
@@ -84,7 +87,7 @@ function setup(f){
  (f.preview?'<div class="rr-preview"><strong>'+e(f.preview.title)+' · '+(f.preview.origin==='provided'?'Übernommene Vorlage':'Entwurf')+'</strong><p>'+C.criteria(f.preview).length+' Kriterien · '+(f.preview.resultMode==='weighted-grade'?'Gewichtete Teilnoten':'Keine automatische Gesamtnote')+'</p>'+
  f.preview.sections.map(g=>'<h4>'+e(g.title)+(g.weight===null?'':' · '+g.weight+' %')+'</h4><ol>'+g.criteria.map(c=>'<li>'+e(c.label)+' — '+e(c.levels?.map(x=>x.label).join(' / ')||(c.type==='points'?c.max+' Punkte':'Freitext'))+'</li>').join('')+'</ol>').join('')+
  (used?'<p>Raster ist nach Beginn der Bewertung gesperrt. Vorhandene Ergebnisse bleiben erhalten.</p>':button('Raster bestätigen & korrigieren','data-rr-action="apply"','primary'))+'</div>':'')+
- (f.rec.template?button('Zur Korrektur','data-rr-action="correct"'):'')+'</section>';
+ (f.rec.template?button('Zur Korrektur','data-rr-action="correct"'):'')+'<details><summary>Private Sicherung wiederherstellen</summary><p>Nur für diese Prüfung; vorhandene Bewertungen werden nicht überschrieben.</p><label class="upload-button">Privates Raster-Backup auswählen<input data-rr-restore type="file" accept=".json"></label></details></section>';
 }
 function gradeSelect(f,g,b){return '<select aria-label="Teilnote '+e(g.title)+'" data-rr-grade="'+e(g.id)+'"><option value="">–</option>'+['1','2','3','4','5','6'].map(n=>'<option '+(b.grades[g.id]===n?'selected':'')+'>'+n+'</option>').join('')+'</select>';}
 function row(f,c,b){
@@ -151,9 +154,9 @@ function changeNote(f,b,raw){
  else if(c){b.notes[c.id]=s;}else{b.sectionNotes[f.cid]=s;}
 }
 function rate(f,cid,l){const c=C.criteria(f.rec.template).find(x=>x.id===cid);if(!c||!C.validValue(c,l))return;f.cid=cid;f.showAll=false;update(f,b=>{if(b.values[cid]===l)delete b.values[cid];else b.values[cid]=l;});q('[data-rr-select="'+cid+'"]')?.focus();}
-function print(f,list){
- if(!list.length)return;
- const win=window.open('','_blank');if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');
+function print(f,list,win){
+ if(!list.length){win?.close();return;}
+ if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');
  const html=list.map(s=>{
   const b=value(f,s.id),t=f.rec.template;
   return '<article><h1>'+e(t.title)+'</h1><p>Für: <b>'+e(s.name)+'</b> · '+e(cls(f.a.classId)?.name||'')+'</p>'+
@@ -169,7 +172,7 @@ async function action(f,a,el){
  if(a==='setup'||a==='correct'||a==='return'){if(a==='return'&&!f.rec.template)return;if(!await flush(f))return;f.mode=a;paint(f);return;}
  if(a==='close'||a==='rosters'){if(!await flush(f))return;flow=null;view=a==='close'?'evaluations':'rosters';render();return;}
  if(a==='retry'){await flush(f);paint(f);return;}
- if(a==='backup'){if(!confirm('Private Sicherung enthält Leistungsdaten. Nicht in ChatGPT hochladen.'))return;if(!await flush(f))return;download('SENSIBEL_Ersatzleistung_'+v200SafeName(f.a.title)+'.json',new Blob([JSON.stringify({schema:'schulcockpit.private-assessment.v1',assessment:{id:f.id,title:f.a.title},data:await v200PrivateGet(f.id)},null,2)],{type:'application/json'}));return;}
+ if(a==='backup'){if(!confirm('Private Sicherung enthält Leistungsdaten. Nicht in ChatGPT hochladen.'))return;if(!await flush(f))return;download('SENSIBEL_Ersatzleistung_'+v200SafeName(f.a.title)+'.json',new Blob([JSON.stringify({schema:'schulcockpit.private-replacement.backup.v1',assessmentId:f.id,classId:f.a.classId,data:f.rec},null,2)],{type:'application/json'}));return;}
  if(a==='prev'||a==='next'||a==='finish'){if(a==='finish'&&value(f,f.sid).status==='present'&&!studentProgress(f,active(f)).complete)return;if(!await flush(f))return;navigate(f,a==='prev'?-1:1);return;}
  if(a==='pagePrev'||a==='pageNext'){f.page+=a==='pagePrev'?-1:1;const pages=C.pages(f.rec.template,window.innerWidth,window.innerHeight);f.cid=pages[f.page]?.[0]?.criteria[0]?.id||f.cid;f.showAll=false;paint(f);return;}
  if(a==='more'){f.showAll=!f.showAll;paint(f);return;}
@@ -179,7 +182,7 @@ async function action(f,a,el){
   if(!confirm('Diesen Text dauerhaft wiederverwenden? Keine Namen oder individuellen persönlichen Angaben speichern.'))return;
   f.rec.library=C.addPhrase(f.rec.library,c||{label:''},c?b.values[c.id]:'',selected,a==='saveGeneric'||!c);dirty(f);paint(f);return;
  }
- if(a==='printAll'){if(!await flush(f))return;print(f,f.roster.filter(s=>studentProgress(f,s).complete));}
+ if(a==='printAll'){const win=window.open('','_blank');if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');if(!await flush(f)){win.close();return;}print(f,f.roster.filter(s=>studentProgress(f,s).complete),win);}
 }
 function bind(f){
  const root=q('[data-rr-root]');if(!root||root.dataset.bound)return;root.dataset.bound='1';root.tabIndex=-1;queueMicrotask(()=>{if(current()===f&&document.activeElement===document.body)root.focus();});
@@ -191,7 +194,7 @@ function bind(f){
   if(b.hasAttribute('data-rr-select'))return select(f,b.dataset.rrSelect);
   if(b.hasAttribute('data-rr-section'))return select(f,b.dataset.rrSection);
   if(b.hasAttribute('data-rr-jump'))return void guard(async()=>{if(await flush(f)){f.sid=b.dataset.rrJump;f.mode='correct';paint(f);}});
-  if(b.hasAttribute('data-rr-print'))return void guard(async()=>{if(await flush(f)){const s=f.roster.find(x=>x.id===b.dataset.rrPrint);if(s&&studentProgress(f,s).complete)print(f,[s]);}});
+  if(b.hasAttribute('data-rr-print'))return void guard(async()=>{const win=window.open('','_blank');if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');if(await flush(f)){const s=f.roster.find(x=>x.id===b.dataset.rrPrint);if(s&&studentProgress(f,s).complete){print(f,[s],win);return;}}win.close();});
   if(b.hasAttribute('data-rr-phrase')){
    const c=criterion(f),v=value(f,f.sid),all=c?C.suggestions(c,v.values[c.id],library(f)):library(f).filter(x=>!x.tag);
    const p=all[Number(b.dataset.rrPhrase)];if(!p)return;
@@ -208,7 +211,8 @@ function bind(f){
  root.addEventListener('change',ev=>{
   const t=ev.target;
   if(t.matches('[data-rr-files]')){f.files=[...t.files];paint(f);}
-  if(t.matches('[data-rr-jsonfile]'))void guard(async()=>{f.draft=await t.files[0].text();f.preview=C.parse(f.draft);paint(f);});
+  if(t.matches('[data-rr-jsonfile]')&&t.files?.length)void guard(async()=>{f.draft=await t.files[0].text();f.preview=C.parse(f.draft);paint(f);});
+  if(t.matches('[data-rr-restore]'))void guard(async()=>{if(!t.files?.length)return;if(f.rec.template||Object.keys(f.rec.students).length||f.rec.library.length)throw Error('Wiederherstellung nur in einen leeren Rasterdatensatz möglich.');const payload=JSON.parse(await t.files[0].text());if(payload.schema!=='schulcockpit.private-replacement.backup.v1'||payload.assessmentId!==f.id||payload.classId!==f.a.classId)throw Error('Dieses Backup gehört nicht zu dieser Prüfung und diesem Kurs.');const restored=C.validateRecord(payload.data);if(!confirm('Private Rasterbewertung aus der Sicherung übernehmen?'))return;restored.rev=f.rec.rev;f.rec=restored;f.cid=restored.template?C.criteria(restored.template)[0].id:'';await dirty(f);if(f.saved===f.edit)f.mode=restored.template?'correct':'setup';paint(f);});
   if(t.matches('[data-rr-reuse]')){const x=f.others.find(x=>x.id===t.value);if(x){f.preview=C.clone(x.rec.template);f.draft=JSON.stringify(f.preview,null,2);paint(f);}}
   if(t.matches('[data-rr-student]'))void guard(async()=>{const sid=t.value;if(await flush(f)){f.sid=sid;paint(f);}});
   if(t.matches('[data-rr-part]'))update(f,b=>{b.status=t.value;});
@@ -238,6 +242,7 @@ const prevWire=wire;wire=function(){
  }
 };
 const prevRender=render;render=function(){prevRender();const el=q('.brand small');if(el)el.textContent=state.settings.schoolYear+' · V0.33.56';};
+window.SchulcockpitReplacementWorkspaceV3356={open,recordKey};
 window.addEventListener('resize',()=>{const f=current();if(f?.mode==='correct'&&!document.activeElement?.matches('[data-rr-note],[data-rr-points]'))paint(f);});
 window.addEventListener('beforeunload',ev=>{if(flow&&flow.saved<flow.edit){ev.preventDefault();ev.returnValue='';}});
 render();

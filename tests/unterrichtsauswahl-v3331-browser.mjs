@@ -30,7 +30,7 @@ try{
   view='prep';render();const monday=!!document.querySelector('[data-v3331-confirm="l"]')&&!!document.querySelector('[data-v3331-other="l"]');
   return {panel,currentConfirm,preview,saved,cockpit,monday,version:document.querySelector('.brand small').textContent};
  }finally{state=old;view=oldView;modal=oldModal;await saveState();render();}})()`);
- if(!result.panel||!result.currentConfirm||!result.preview||!result.saved||!result.cockpit||!result.monday||!/V0\.33\.55/.test(result.version)){
+ if(!result.panel||!result.currentConfirm||!result.preview||!result.saved||!result.cockpit||!result.monday||!/V0\.33\.56/.test(result.version)){
   console.log('::error title=V3331 browser result::'+JSON.stringify(result));
   throw Error(JSON.stringify(result));
  }
