@@ -66,7 +66,7 @@ try{
   return {restored,resumed,stale,rawKept,removed,closed:modal===null,
    version:document.querySelector('.brand small').textContent};
  })()`);
- if(!Object.values(second).every(Boolean)||!second.version.includes('V0.33.53')){
+ if(!Object.values(second).every(Boolean)||!second.version.includes('V0.33.54')){
   console.log('::error title=V3352 browser result::'+JSON.stringify(second));throw Error(JSON.stringify(second));
  }
  console.log('V3352 browser: course delta draft survives reload, detects stale base and discards cleanly OK');
