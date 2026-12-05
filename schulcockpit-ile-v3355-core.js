@@ -23,15 +23,7 @@ const texts={
  'Du kannst existenzielle Herausforderungen benennen.',
  'Du kannst biblische Texte kreativ gestalten.'
  ],
- r6:[
- 'Du kannst Besonderheiten der evangelischen und der katholischen Kirche benennen.',
- 'Du kannst Gemeinsamkeiten der evangelischen und katholischen Glaubensausrichtung erklären.',
- 'Du kannst liturgische Gegenstände benennen und zuordnen.',
- 'Du kannst die Bedeutung von Reformationstag, Advent und Weihnachten erklären.',
- 'Du kannst deine Arbeitsergebnisse angemessen vorstellen.',
- 'Du kannst Bilder beschreiben und im Ansatz interpretieren.',
- 'Du kannst deine Erfahrungen im Umgang mit Weihnachten in verschiedenen Formen ausdrücken, wie Standbilder, Collagen, Rollenspiele.'
- ],
+ // Religion 6: first-semester catalogue withheld. Teacher confirmed that the ILE programme has not yet been updated after a topic swap.
  r7:[
  'Du kannst dir selbstständig Informationen zu einem thematischen Schwerpunkt beschaffen.',
  'Du kannst deinen Mitschüler*innen wichtige Informationen vorstellen.',
@@ -42,7 +34,7 @@ const texts={
  'Du kannst Dilemmasituationen begründet beurteilen.',
  'MPK: Du kannst eine digitale Mappe mit dem Programm Goodnotes in übersichtlicher Form führen.'
  ]};
-const sources={m5:'11.13.02',r5:'11.13.21',r6:'11.13.43',r7:'11.13.58'};
+const sources={m5:'11.13.02',r5:'11.13.21',r7:'11.13.58'};
 const year='2026/27',statuses=['E','TE','NNE','NB','ENTW','open'];
 function catalog(subject,grade,schoolYear){
  if(schoolYear!==year)return [];
