@@ -28,3 +28,19 @@ const variantP=JSON.parse(before);variantP.examFileAssignmentsV316={variant:['le
 assert.equal(C.examRows(variantExam,variantP,roster,catalog,G.compute,status).rows.filter(x=>x.studentId==='le'&&x.variant==='Sonderfassung').length,2);
 delete variantP.examFileV317.p4;assert.equal(C.examRows(variantExam,variantP,roster,catalog,G.compute,status).rows.filter(x=>x.studentId==='le').length,0);
 console.log('V0.33.53 private ratings, rechecks, exam projection and coverage: OK');
+
+const originalAnalysis=JSON.stringify(exam.evaluationV200.analysis);
+const mapping=C.mappingRows(exam,p,catalog);
+assert.equal(mapping.length,2);
+assert.equal(mapping[0].target,'k');
+exam.lebCurriculumLinksV3354=C.setMapping(exam,mapping[0],'z',catalog);
+const remapped=C.examRows(exam,p,roster,catalog,G.compute,status);
+assert.deepEqual(remapped.rows.map(x=>[x.competencyId,x.status]),[['z','TE'],['k','E']]);
+assert.equal(JSON.stringify(exam.evaluationV200.analysis),originalAnalysis);
+assert.equal(JSON.stringify(p),before);
+const changed=JSON.parse(JSON.stringify(exam));changed.evaluationV200.analysis.competencies[0].text='Changed rubric';
+assert.equal(C.mappingRows(changed,p,catalog)[0].target,'k');
+assert.throws(()=>C.setMapping(exam,mapping[0],'foreign',catalog));
+const skipped=C.setMapping(exam,mapping[0],'',catalog);
+assert.equal(C.examRows({...exam,lebCurriculumLinksV3354:skipped},p,roster,catalog,G.compute,status).rows.length,1);
+console.log('V0.33.54 manual curriculum links, original rubric and raw scores unchanged: OK');
