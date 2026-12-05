@@ -1,0 +1,9 @@
+
+/* Presentation designs – local configuration cards */
+.sc-ppt-design-controls,.sc-ppt-design-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:12px 0}
+.sc-ppt-design-controls label,.sc-ppt-design-card label:not(.upload-button){display:flex;flex-direction:column;gap:6px;min-width:0}
+.sc-ppt-design-card{border:1px solid var(--border,#ddd);border-radius:12px;padding:14px;min-width:0}
+.sc-ppt-design-card h3{margin:4px 0}
+.sc-ppt-design-filename{overflow-wrap:anywhere;min-height:1.5em}
+.sc-ppt-design-controls select,.sc-ppt-design-card input[type=text]{width:100%;min-width:0}
+@media(max-width:700px){.sc-ppt-design-controls,.sc-ppt-design-grid{grid-template-columns:1fr}}
