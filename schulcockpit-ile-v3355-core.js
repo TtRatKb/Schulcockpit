@@ -34,12 +34,11 @@ const texts={
  'Du kannst Dilemmasituationen begründet beurteilen.',
  'MPK: Du kannst eine digitale Mappe mit dem Programm Goodnotes in übersichtlicher Form führen.'
  ]};
-const sources={m5:'11.13.02',r5:'11.13.21',r7:'11.13.58'};
 const year='2026/27',statuses=['E','TE','NNE','NB','ENTW','open'];
 function catalog(subject,grade,schoolYear){
  if(schoolYear!==year)return [];
  const s=String(subject||'').toLowerCase(),k=(s.includes('mathe')?'m':s.includes('relig')||s.trim()==='cru'?'r':'')+String(grade);
- return (texts[k]||[]).map((text,i)=>({id:'ile-2627-h1-'+k+'-'+String(i+1).padStart(2,'0'),text,topicTitle:'ILE · 1. Halbjahr',source:'ILE-Screenshot 2026-12-05 '+sources[k],schoolYear:year,semester:1}));
+ return (texts[k]||[]).map((text,i)=>({id:'ile-2627-h1-'+k+'-'+String(i+1).padStart(2,'0'),text,topicTitle:'ILE · 1. Halbjahr',source:'ILE-Screenshot, bereitgestellt am 05.12.2026',schoolYear:year,semester:1}));
 }
 function isId(id){return Object.keys(texts).some(k=>texts[k].some((_,i)=>id==='ile-2627-h1-'+k+'-'+String(i+1).padStart(2,'0')));}
 function norm(s){return String(s||'').normalize('NFC').trim().toLowerCase().replace(/^du kannst\s+/,'').replace(/[.!?]+$/,'').replace(/\s+/g,' ');}
