@@ -163,6 +163,8 @@ jobs:
           node --test tests/klausur-diagnose-v3338.test.cjs tests/klausur-sammelfragen-v3338.test.cjs tests/sammelwertung-v3339.test.cjs
           node --test tests/korrektur-ergaenzungen-v3344.test.cjs
           node tests/quellenmatrix-v3337.test.cjs
+      - name: Private roster LEB ratings, rechecks and exam evidence
+        run: node tests/leb-klassenliste-v3353.test.js
       - name: Start Chrome dialog test server
         run: |
           set -euo pipefail
@@ -181,6 +183,8 @@ jobs:
         run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/kompetenznachweise-v3333-browser.mjs
       - name: Exercise private LEB competency matrix in Chrome
         run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/leb-kompetenzen-v3334-browser.mjs
+      - name: Exercise direct roster LEB ratings in Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/leb-klassenliste-v3353-browser.mjs
       - name: Exercise exam to LEB evidence in Chrome
         run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node tests/klausur-leb-v3335-browser.mjs
       - name: Exercise validated delta imports in Chrome

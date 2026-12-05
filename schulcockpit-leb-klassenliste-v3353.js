@@ -1,0 +1,202 @@
+/* V0.33.53 – LEB preparation directly in the private course roster. */
+(function(){
+'use strict';
+const C=SC_LEB_ROSTER_V3353,base=SC_LEB_COMPETENCIES_V3334;
+let flow=null,ticket=0,busy=false;
+const safe=x=>esc(String(x??'')),recordKey=cid=>'__sc_leb_comp_v3334__:'+cid;
+const today=()=>iso(new Date()),course=()=>cls(flow?.cid);
+const ratingClass=s=>s==='E'?'#dcefe1':s==='TE'?'#f8eaca':'#f6dddd';
+const label=s=>({E:'Erreicht',TE:'Teilweise erreicht',NNE:'Noch nicht erreicht'}[s]||s);
+const chips=s=>'<span style="display:inline-block;background:'+ratingClass(s)+';color:#292524;border-radius:6px;padding:3px 8px;font-weight:650" title="'+safe(label(s))+'">'+safe(s)+'</span>';
+function same(f){return flow===f&&f.year===state.settings.schoolYear;}
+function context(cid){
+ const c=cls(cid),year=state.settings.schoolYear,catalog=v204AllCourseCurriculum(c),seqs=v190PlanningSequences(cid,year);
+ const lessons=(state.lessons||[]).filter(l=>l.classId===cid&&l.date&&v190YearFromDate(l.date)===v190NormYear(year));
+ const evidence=(state.competencyEvidenceV3333||[]).filter(e=>e.classId===cid&&(!e.schoolYear||v190NormYear(e.schoolYear)===v190NormYear(year)));
+ return {catalog,coverage:C.coverage(catalog,seqs,lessons,evidence),evidence,exams:(state.assessments||[]).filter(a=>a.classId===cid&&a.date&&v190YearFromDate(a.date)===v190NormYear(year))};
+}
+async function load(f){
+ const n=++ticket;
+ try{
+  const c=context(f.cid);
+  const [roster,raw]=await Promise.all([v200PrivateGet(v235Key(f.cid)),v200PrivateGet(recordKey(f.cid))]);
+  if(!same(f)||n!==ticket)return;
+  f.roster=roster?.schema==='schulcockpit.private-class-roster.v1'&&roster.classId===f.cid?roster.roster:[];
+  if(raw?.schema&&raw.schema!=='schulcockpit.private-leb-competencies.v1')throw Error('Unbekanntes Format privater LEB-Daten.');
+  f.rec=raw?.schema==='schulcockpit.private-leb-competencies.v1'?raw:base.blank(f.cid);C.validate(f.rec);
+  if(f.rec.classId!==f.cid)throw Error('Privater Datensatz gehört zu einem anderen Kurs.');
+  f.ctx=c;f.examRows=[];f.issues={unlinked:0,open:0,variant:0,unmapped:0};f.loadError='';
+  if(f.rec.activated){
+   for(const a of c.exams){
+    const p=await v200PrivateGet(a.id);
+    if(!same(f)||n!==ticket)return;
+    const r=C.examRows(a,p,f.roster,c.catalog,SC_GRADING_V267.compute,v200StatusFor);
+    f.examRows.push(...r.rows);for(const k of Object.keys(f.issues))f.issues[k]+=r.issues[k];
+   }
+  }
+  f.liveByKey=new Map();for(const r of f.examRows){const k=r.competencyId+'|'+r.studentId,ls=f.liveByKey.get(k)||[];ls.push(r);f.liveByKey.set(k,ls);}
+  f.loading=false;render();
+ }catch(e){if(same(f)&&n===ticket){f.loading=false;f.loadError=e.message||String(e);render();}}
+}
+function open(cid,sid=''){
+ if(!cls(cid))return alert('Bitte einen Fachkurs auswählen.');
+ const f={cid,year:state.settings.schoolYear,sid,comp:'',filter:'relevant',date:today(),repeat:new Set(),loading:true};
+ flow=f;modal={type:'lebRosterV3353'};render();void load(f);
+}
+function live(f,cid,sid){return f.liveByKey?.get(cid+'|'+sid)||[];}
+function evid(f,cid,sid){return C.evidenceRows(f.rec,f.ctx.evidence,sid,cid,live(f,cid,sid));}
+function available(f){
+ return f.ctx.catalog.filter(c=>{
+  if(f.filter==='all')return true;
+  const x=f.ctx.coverage.get(c.id)||{};
+  return x.taught||x.secured||x.heldHint||x.proof||f.examRows.some(r=>r.competencyId===c.id)||f.roster.some(s=>C.manual(f.rec,f.year,c.id,s.id).length||evid(f,c.id,s.id).length);
+ });
+}
+function coverageLabel(f,c){
+ const x=f.ctx.coverage.get(c.id)||{};
+ const labels=[];
+ if(x.secured)labels.push('Im Unterricht gesichert');
+ else if(x.taught)labels.push('Ist: bearbeitet');
+ else if(x.heldHint)labels.push('Gehalten laut Soll · bitte prüfen');
+ else if(x.planned)labels.push('Eingeplant');
+ else labels.push('Keine Unterrichtszuordnung');
+ if(x.proof)labels.push('Nachweis durchgeführt');
+ if(f.examRows.some(r=>r.competencyId===c.id))labels.push('Klassenarbeit vorhanden');
+ return labels.join(' · ');
+}
+function topic(f,c){return c.topicTitle||c.topic||f.ctx.coverage.get(c.id)?.topics?.join(' / ')||c.category||'Weitere Kompetenzen';}
+function options(f,cs){
+ const groups=new Map();for(const c of cs){const t=topic(f,c);if(!groups.has(t))groups.set(t,[]);groups.get(t).push(c);}
+ return [...groups].map(([t,list])=>'<optgroup label="'+safe(t)+'">'+list.map(c=>'<option value="'+safe(c.id)+'" '+(c.id===f.comp?'selected':'')+'>'+safe(c.text)+'</option>').join('')+'</optgroup>').join('');
+}
+function history(f,c,s){
+ const manual=C.manual(f.rec,f.year,c.id,s.id),exam=live(f,c.id,s.id),ev=evid(f,c.id,s.id);
+ return '<div style="display:grid;gap:5px">'+
+ exam.map(r=>'<div>'+chips(r.status)+' <small>'+safe(r.date)+' · '+safe(r.title)+(r.variant?' · '+safe(r.variant):'')+' · Teilnachweis<br>'+safe(r.rubricText)+'</small></div>').join('')+
+ ev.map(r=>'<div>'+chips(r.status)+' <small>'+safe(r.date||'Ohne Datum')+' · '+safe(r.title)+' · '+safe(r.scope)+(r.stale?' · früherer Nachweis, bitte prüfen':'')+'</small></div>').join('')+
+ manual.map((r,i)=>'<div>'+chips(r.status)+' <small>'+safe(r.date)+' · '+(r.kind==='recheck'?'Nachprüfung '+manual.slice(0,i+1).filter(x=>x.kind==='recheck').length:'Eigene Bewertung')+'</small>'+(r.revisions?.length?'<details><summary>Korrekturverlauf</summary>'+r.revisions.map(x=>'<small>'+safe(x.date)+' · '+safe(x.status)+'</small><br>').join('')+'</details>':'')+'</div>').join('')+
+ (!manual.length&&!exam.length&&!ev.length?'<span class="muted">Noch nicht beurteilt</span>':'')+'</div>';
+}
+function row(f,c,s,individual){
+ const k=c.id+'|'+s.id,repeating=f.repeat.has(k),manual=C.manual(f.rec,f.year,c.id,s.id),last=manual[manual.length-1];
+ const rowTitle=individual?'<strong>'+safe(c.text)+'</strong><br><small>'+safe(coverageLabel(f,c))+'</small>':'<strong>'+safe(s.name)+'</strong>';
+ return '<tr><td style="min-width:180px">'+rowTitle+'</td><td style="min-width:210px">'+history(f,c,s)+'</td><td style="min-width:180px"><div style="display:flex;flex-wrap:wrap;gap:5px">'+C.statuses.map(st=>'<button type="button" class="secondary small" data-v3353-rate="'+safe(k+'|'+st)+'" aria-label="'+safe(label(st))+'" aria-pressed="'+(!repeating&&last?.status===st?'true':'false')+'" '+(busy?'disabled':'')+' style="'+(!repeating&&last?.status===st?'background:'+ratingClass(st)+';color:#292524;font-weight:700;':'')+'">'+st+'</button>').join('')+'</div><small>'+ (repeating?'Neue Nachprüfung: Ergebnis anklicken':last?'Letzte eigene Bewertung bearbeiten':'Eigene Bewertung eintragen')+'</small><br><button type="button" class="text-button" data-v3353-repeat="'+safe(k)+'" '+(busy?'disabled':'')+'>'+ (repeating?'Nachprüfung abbrechen':'+ Nachprüfung')+'</button></td></tr>';
+}
+function table(f,cs,students){
+ if(f.sid){
+  const s=students.find(x=>x.id===f.sid);if(!s)return '<p>Kind nicht in der ausgewählten Kursliste.</p>';
+  const groups=new Map();for(const c of cs){const t=topic(f,c);if(!groups.has(t))groups.set(t,[]);groups.get(t).push(c);}
+  return '<div style="overflow:auto"><table class="v235-table"><thead><tr><th>Kompetenz</th><th>Bisherige Bewertungen / Nachweise</th><th>Jetzt bewerten</th></tr></thead><tbody>'+[...groups].map(([t,list])=>'<tr><th colspan="3" style="text-align:left;background:var(--panel,#f5f0f3)">'+safe(t)+'</th></tr>'+list.map(c=>row(f,c,s,true)).join('')).join('')+'</tbody></table></div>';
+ }
+ const comp=cs.find(c=>c.id===f.comp)||cs[0];if(!comp)return '';
+ f.comp=comp.id;
+ return '<p><strong>'+safe(comp.text)+'</strong><br><small>'+safe(coverageLabel(f,comp))+'</small></p><div style="overflow:auto"><table class="v235-table"><thead><tr><th>Kind</th><th>Bisherige Bewertungen / Nachweise</th><th>Jetzt bewerten</th></tr></thead><tbody>'+students.map(s=>row(f,comp,s,false)).join('')+'</tbody></table></div>';
+}
+function body(f){
+ if(!f||f.loading)return '<p>Private Klassenliste und Klassenarbeiten werden lokal geladen …</p>';
+ if(f.loadError)return '<p class="warnbox">'+safe(f.loadError)+'</p><button class="secondary" data-v3353-refresh>Erneut laden</button>';
+ if(!f.roster.length)return '<p>Für diesen Fachkurs ist noch keine lokale Klassenliste angelegt.</p>';
+ if(!f.rec.activated)return '<p>Individuelle Leistungsdaten werden ausschließlich im privaten lokalen Speicher verarbeitet. Die schulische Freigabe und sichere private Sicherung sind Voraussetzung.</p><p><label><input type="checkbox" data-v3353-device> Nutzung personenbezogener Leistungsdaten für Gerät und schulische Situation geprüft.</label></p><p><label><input type="checkbox" data-v3353-backup-confirm> Ich sichere und lösche diese Daten getrennt und geschützt.</label></p><button class="primary" data-v3353-activate>Private Kompetenzbewertung aktivieren</button>';
+ const students=f.roster.filter(s=>s.participatesV258!==false||s.id===f.sid),cs=available(f);
+ if(f.sid&&!students.some(s=>s.id===f.sid))f.sid='';
+ if(!cs.some(c=>c.id===f.comp))f.comp=cs[0]?.id||'';
+ const warnings=Object.values(f.issues).reduce((a,b)=>a+b,0);
+ return '<p>Klassenarbeitsergebnisse erscheinen automatisch aus gespeicherten, vollständig bewerteten und eindeutig verknüpften Rasterzeilen. Sie sind einzelne Teilnachweise, keine automatische LEB-Gesamtentscheidung. Unterrichtsplanung allein ist keine Bewertung.</p>'+
+ '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:12px 0"><label>Ansicht<select data-v3353-student style="display:block"><option value="">Eine Kompetenz · ganze Klasse</option>'+f.roster.map(s=>'<option value="'+safe(s.id)+'" '+(s.id===f.sid?'selected':'')+'>'+safe(s.name)+(s.participatesV258===false?' (nicht regulär)':'')+'</option>').join('')+'</select></label>'+
+ '<label>Kompetenzen<select data-v3353-filter style="display:block"><option value="relevant" '+(f.filter==='relevant'?'selected':'')+'>Bisher bearbeitet / geprüft</option><option value="all" '+(f.filter==='all'?'selected':'')+'>Alle verbindlichen Kompetenzen</option></select></label>'+
+ '<label>Bewertungsdatum<input type="date" data-v3353-date value="'+safe(f.date)+'" style="display:block"></label><button class="secondary" data-v3353-refresh>Klassenarbeiten aktualisieren</button><button class="secondary" data-v3353-backup>Privat sichern</button><button class="secondary" data-v3353-print>LEB-Übersicht drucken</button></div>'+
+ (!f.sid&&cs.length?'<label>Kompetenz auswählen<select data-v3353-comp style="display:block;width:100%;margin:6px 0">'+options(f,cs)+'</select></label>':'')+
+ '<p class="microcopy">'+f.examRows.length+' aktuelle Klassenarbeits-Teilnachweise · '+cs.length+' angezeigte Kompetenzen. '+(warnings?'Nicht automatisch übernommene Einträge: '+f.issues.unlinked+' nicht eindeutig zugeordnet, '+f.issues.open+' ausstehend/abwesend, '+f.issues.variant+' Fassung/LE prüfen, '+f.issues.unmapped+' ohne passende Curriculum-ID oder Schwellen.':'')+'</p>'+
+ '<p data-v3353-status role="status" aria-live="polite" class="microcopy">'+safe(f.message||'')+'</p>'+
+ (cs.length?table(f,cs,students):'<p class="warnbox">Noch keine als bearbeitet oder geprüft erkennbaren Kompetenzen. Wähle „Alle verbindlichen Kompetenzen“, um unabhängig von der Unterrichtsdokumentation zu bewerten.</p>');
+}
+function page(){
+ const f=flow,c=course();return '<div class="modal-backdrop" data-action="modal-close"><section class="modal modal-xwide" data-modal-stop><header class="modal-header"><div><span class="eyebrow">PRIVATE LEB-VORBEREITUNG · '+safe(f?.year)+'</span><h2>'+safe(c?.subject)+' '+safe(c?.name)+' · Kompetenzen bewerten</h2></div><button class="icon-button" data-action="modal-close">×</button></header><div class="modal-body">'+body(f)+'<div class="v200-actions"><button class="secondary" data-action="modal-close">Schließen</button></div></div></section></div>';
+}
+// One read/write transaction against the existing private LEB record.
+// Re-read both records to avoid silently overwriting new exam links or ratings.
+async function mutate(f,fn){
+ const db=await v200PrivateOpen();
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction(V200_PRIVATE_STORE,'readwrite'),store=tx.objectStore(V200_PRIVATE_STORE);
+  let result,error;
+  const q=store.get(recordKey(f.cid));q.onsuccess=()=>{
+   const r=store.get(v235Key(f.cid));r.onsuccess=()=>{
+    try{
+     if(!same(f))throw Error('Kurs wurde gewechselt.');
+     const rec=q.result||base.blank(f.cid);
+     if(rec.schema!=='schulcockpit.private-leb-competencies.v1'||rec.classId!==f.cid)throw Error('Privater Datensatz nicht eindeutig.');
+     const roster=r.result;if(roster?.schema!=='schulcockpit.private-class-roster.v1'||roster.classId!==f.cid)throw Error('Klassenliste nicht vorhanden.');
+     C.validate(rec);fn(rec,roster.roster);C.validate(rec);rec.updatedAt=new Date().toISOString();store.put(rec);result=rec;
+    }catch(e){error=e;tx.abort();}
+   };
+  };
+  tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(error||tx.error||Error('Speichern fehlgeschlagen.'));tx.onabort=()=>reject(error||tx.error||Error('Speichern abgebrochen.'));
+ });}finally{db.close();}
+}
+async function activate(){
+ const f=flow;if(!document.querySelector('[data-v3353-device]')?.checked||!document.querySelector('[data-v3353-backup-confirm]')?.checked)throw Error('Bitte beide Datenschutzbestätigungen bewusst setzen.');
+ const activated=await mutate(f,rec=>{rec.activated=true;rec.approval={deviceApproved:true,confirmedAt:new Date().toISOString()};});window.SchulcockpitLebV3334?.adoptPrivate?.(activated);f.loading=true;render();await load(f);
+}
+async function rate(el){
+ if(busy)return;
+ const f=flow,[cid,sid,status]=el.dataset.v3353Rate.split('|'),k=cid+'|'+sid,recheck=f.repeat.has(k);
+ if(!f.ctx.catalog.some(c=>c.id===cid))throw Error('Kompetenz nicht im Kurskatalog.');
+ const scroll=document.querySelector('.modal-body')?.scrollTop||0;busy=true;el.disabled=true;
+ try{
+  const next=await mutate(f,(rec,roster)=>{
+   if(!roster.some(s=>s.id===sid))throw Error('Kind nicht mehr in der Kursliste.');
+   C.rate(rec,{year:f.year,competencyId:cid,studentId:sid,status,date:f.date,recheck,id:uid('leb-rating'),now:new Date().toISOString()});
+  });
+  if(!same(f))return;
+  f.rec=next;window.SchulcockpitLebV3334?.adoptPrivate?.(next);f.repeat.delete(k);f.message=(recheck?'Nachprüfung':'Bewertung')+' gespeichert: '+status+'.';
+ }finally{busy=false;if(same(f)){render();const area=document.querySelector('.modal-body');if(area)area.scrollTop=scroll;}}
+}
+async function backup(){
+ const f=flow;if(!f?.rec?.activated||!confirm('Diese Sicherung enthält individuelle Kompetenzbewertungen. Nur geschützt speichern, nicht in ChatGPT hochladen?'))return;
+ downloadText('SENSIBEL_LEB_Kompetenzen_'+v200SafeName(course()?.name)+'.json',JSON.stringify({schema:'schulcockpit.private-leb-competencies.backup.v1',classId:f.cid,data:await v200PrivateGet(recordKey(f.cid))},null,2),'application/json');
+}
+const oldModal=modalHtml;modalHtml=function(){return modal?.type==='lebRosterV3353'?page():oldModal();};
+const oldWire=wire;wire=function(){
+ oldWire();
+ const error=e=>alert('Kompetenzbewertung: '+(e.message||e));
+ document.querySelector('[data-v3353-activate]')?.addEventListener('click',()=>void activate().catch(error));
+ document.querySelector('[data-v3353-refresh]')?.addEventListener('click',()=>{if(busy)return;flow.loading=true;render();void load(flow);});
+ document.querySelector('[data-v3353-backup]')?.addEventListener('click',()=>void backup().catch(error));
+ document.querySelector('[data-v3353-print]')?.addEventListener('click',print);
+ for(const [sel,k] of [['student','sid'],['filter','filter'],['comp','comp']])document.querySelector('[data-v3353-'+sel+']')?.addEventListener('change',e=>{flow[k]=e.target.value;flow.repeat.clear();render();});
+ document.querySelector('[data-v3353-date]')?.addEventListener('change',e=>{flow.date=e.target.value;});
+ for(const b of document.querySelectorAll('[data-v3353-repeat]'))b.addEventListener('click',()=>{const k=b.dataset.v3353Repeat;flow.repeat.has(k)?flow.repeat.delete(k):flow.repeat.add(k);const area=document.querySelector('.modal-body'),scroll=area?.scrollTop||0;render();const next=document.querySelector('.modal-body');if(next)next.scrollTop=scroll;});
+ for(const b of document.querySelectorAll('[data-v3353-rate]'))b.addEventListener('click',()=>void rate(b).catch(error));
+};
+function print(){
+ const f=flow;if(!f?.rec?.activated||busy)return;
+ const students=f.roster.filter(s=>f.sid?s.id===f.sid:s.participatesV258!==false),cs=available(f);
+ const popup=window.open('','_blank');if(!popup)return alert('Druckfenster konnte nicht geöffnet werden.');
+ const html=students.map(s=>'<section class="person"><h1>'+safe(s.name)+'</h1><p>'+safe(course()?.subject)+' '+safe(course()?.name)+' · '+safe(f.year)+'</p><p>Teilnachweise und eigene Bewertungen – keine automatisch berechnete LEB-Endbewertung.</p>'+cs.map(c=>'<div class="row"><div><strong>'+safe(topic(f,c))+'</strong><br>'+safe(c.text)+'<br><small>'+safe(coverageLabel(f,c))+'</small></div>'+history(f,c,s)+'</div>').join('')+'</section>').join('');
+ popup.document.write('<!doctype html><meta charset="utf-8"><title>Private LEB-Übersicht</title><style>body{font:12px system-ui;margin:22px;color:#222}.person{break-before:page}.person:first-child{break-before:auto}.row{display:grid;grid-template-columns:55% 45%;gap:8px;padding:8px 0;border-bottom:1px solid #bbb;break-inside:avoid}h1{font-size:18px}</style>'+html);popup.document.close();popup.print();
+}
+function addButton(target,text,onClick){
+ const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent=text;b.dataset.v3353Entry='1';b.addEventListener('click',onClick);target.append(b);
+}
+const oldRender=render;render=function(){
+ oldRender();
+ if(view==='rosters'){
+  const c=document.getElementById('v248-course'),panel=document.querySelector('.v248-private');
+  if(c&&panel){
+   const head=panel.querySelector('.section-head');
+   if(head&&!head.querySelector('[data-v3353-entry]'))addButton(head,'Kompetenzen / LEB bewerten',()=>open(c.value));
+   for(const r of panel.querySelectorAll('.v248-student')){
+    const name=r.querySelector('[data-v248-rename]');if(name&&!r.querySelector('[data-v3353-entry]'))addButton(r,'Kompetenzen',()=>open(c.value,name.dataset.v248Rename));
+   }
+  }
+ }
+ if(view==='competenciesV3331'){
+  const p=document.querySelector('.v3334-private .section-head')||document.querySelector('.v3334-private');
+  if(p&&!p.querySelector('[data-v3353-entry]'))addButton(p,'Direkte LEB-Bewertung',()=>open(state.settings.competencyCourseV3331));
+ }
+ const brand=document.querySelector('.brand small');if(brand)brand.textContent=state.settings.schoolYear+' · V0.33.53';
+};
+window.SchulcockpitLebRosterV3353={open,context};
+render();
+})();

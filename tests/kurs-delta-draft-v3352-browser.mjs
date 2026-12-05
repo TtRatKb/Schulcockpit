@@ -40,8 +40,11 @@ try{
   return {saved:!!saved?.blob,raw};
  })()`);
  if(!first.saved)throw Error('Kursdelta-Entwurf wurde nicht gespeichert.');
+ await evaluate("window.__scV3352BeforeReload=true");
  await send('Page.reload');
- for(let i=0;i<200&&!await evaluate("typeof SchulcockpitCourseDeltaV3348==='object'&&v186Ready");i++)await sleep(100);
+ let reloaded=false;
+ for(let i=0;i<200&&!reloaded;i++){try{reloaded=await evaluate("!window.__scV3352BeforeReload&&document.readyState==='complete'&&typeof SchulcockpitCourseDeltaV3348==='object'&&v186Ready");}catch{}if(!reloaded)await sleep(100);}
+ if(!reloaded)throw Error('Kursdelta nach Reload nicht bereit: '+JSON.stringify(exceptions));
  const second=await evaluate(`(async()=>{
   SchulcockpitCourseDeltaV3348.open('draft-r5','2026/27');
   for(let i=0;i<100&&!document.querySelector('[data-v3348-raw]')?.value.includes('Antwort vor Neustart');i++)
@@ -63,7 +66,7 @@ try{
   return {restored,resumed,stale,rawKept,removed,closed:modal===null,
    version:document.querySelector('.brand small').textContent};
  })()`);
- if(!Object.values(second).every(Boolean)||!second.version.includes('V0.33.52')){
+ if(!Object.values(second).every(Boolean)||!second.version.includes('V0.33.53')){
   console.log('::error title=V3352 browser result::'+JSON.stringify(second));throw Error(JSON.stringify(second));
  }
  console.log('V3352 browser: course delta draft survives reload, detects stale base and discards cleanly OK');
