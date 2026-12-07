@@ -55,6 +55,35 @@ function criteria(t){return t.sections.flatMap(g=>g.criteria);}
 function validValue(c,v){if(c.type==='scale')return c.levels.some(l=>l.id===v);if(c.type==='points')return typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=c.max;return typeof v==='string'&&!!v.trim();}
 function grade(v){return ['1','2','3','4','5','6'].includes(v);}
 function weighted(t,b){return t.resultMode==='weighted-grade'&&t.sections.every(g=>grade(b.grades[g.id]))?t.sections.reduce((n,g)=>n+Number(b.grades[g.id])*g.weight/100,0):null;}
+// V0.33.58: Suggestions only. G/M/S is an explicitly disclosed, non-binding
+// linear grade scale; unfamiliar rubrics and incomplete sections stay open.
+function roundedGrade(n){return Number.isFinite(n)&&n>=1&&n<=6?String(Math.min(6,Math.floor(n+0.5+1e-9))):'';}
+function sectionSuggestion(g,b){
+ if(b.status!=='present'||!g.criteria.length)return '';
+ const points={G:1,M:3.5,S:6},values=[];
+ for(const c of g.criteria){
+  if(c.type!=='scale'||c.levels.length!==3||!validValue(c,b.values[c.id]))return '';
+  const labels=c.levels.map(l=>String(l.shortLabel).trim().toUpperCase());
+  if(new Set(labels).size!==3||!labels.every(l=>own(points,l)))return '';
+  const level=c.levels.find(l=>l.id===b.values[c.id]);
+  values.push(points[String(level.shortLabel).trim().toUpperCase()]);
+ }
+ return roundedGrade(values.reduce((a,n)=>a+n,0)/values.length);
+}
+function gradeSuggestions(t,b){
+ const sections={};
+ if(t.resultMode!=='weighted-grade'||b.status!=='present')return {sections,weighted:null,finalGrade:'',canApply:false};
+ for(const g of t.sections){const s=sectionSuggestion(g,b);if(s)sections[g.id]=s;}
+ const effective={...sections,...b.grades};
+ const weight=weighted(t,{...b,grades:effective}),finalGrade=roundedGrade(weight===null?NaN:weight);
+ return {sections,weighted:weight,finalGrade,canApply:t.sections.some(g=>!grade(b.grades[g.id])&&own(sections,g.id))||(!grade(b.finalGrade)&&!!finalGrade)};
+}
+function applySuggestions(t,b){
+ const s=gradeSuggestions(t,b);
+ for(const g of t.sections)if(!grade(b.grades[g.id])&&own(s.sections,g.id))b.grades[g.id]=s.sections[g.id];
+ if(!grade(b.finalGrade)&&s.finalGrade)b.finalGrade=s.finalGrade;
+ return b;
+}
 function progress(t,b){
  const all=criteria(t),n=all.filter(c=>validValue(c,b.values[c.id])).length;
  const complete=b.status==='present'&&n===all.length&&(t.resultMode!=='weighted-grade'||(weighted(t,b)!==null&&grade(b.finalGrade)));
@@ -98,7 +127,7 @@ function pages(t,w,h){
  const chunks=t.sections.flatMap(g=>{const out=[];for(let i=0;i<g.criteria.length;i+=rows)out.push({group:g,criteria:g.criteria.slice(i,i+rows),last:i+rows>=g.criteria.length});return out;});
  const out=[];for(let i=0;i<chunks.length;i+=wide?2:1)out.push(chunks.slice(i,i+(wide?2:1)));return out;
 }
-return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,validValue,weighted,progress,addPhrase,suggestions,validateRecord,pages};
+return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,validValue,weighted,gradeSuggestions,applySuggestions,progress,addPhrase,suggestions,validateRecord,pages};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_REPLACEMENT_V3356;
 if(typeof window!=='undefined')window.SchulcockpitReplacementV3356=SC_REPLACEMENT_V3356;
