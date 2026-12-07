@@ -121,3 +121,16 @@ const allDateSlots=state.lessons.filter(l=>l.classId===course&&l.date>='2026-11-
  .map(l=>l.date+'|'+l.slot);
 assert.equal(new Set(allDateSlots).size,allDateSlots.length,'no duplicate course slots');
 console.log('V0.27.8: occupied exam-prep insertion, preserved materials and cascade tests passed');
+
+// A past open Soll lesson is never moved retroactively, but may be copied forward.
+{
+ const old=unit('past-open','2026-10-30'),future=unit('future-prepared','2026-11-06');
+ const input={slots,units:[old,future],sourceKey:old.key,targetId:target,today:'2026-11-02'};
+ assert.throws(()=>core.plan({...input,action:'park'}),/vergangene/);
+ assert.throws(()=>core.plan({...input,action:'swap'}),/vergangene/);
+ const p=core.plan({...input,action:'replace'});
+ assert.equal(p.moves[0].key,'NEW:past-open');assert.equal(p.moves[0].repeatOf,old.key);
+ assert.equal(p.parked[0].key,future.key);assert.equal(old.date,'2026-10-30');
+ const parked=core.plan({...input,sourceKey:future.key,action:'park'});
+ assert.equal(parked.moves[0].key,future.key);assert.equal(parked.moves[0].to,'');
+}

@@ -30,7 +30,7 @@ function plan(input){
  const onTargetIndex=positions.get(targetId);
  const moves=[],parked=[];
  if(action==='park'){
-  if(source.held)throw Error('Eine tatsächlich gehaltene Stunde bleibt im Ist-Verlauf.');
+  if(source.held||source.date&&source.date<today)throw Error('Eine vergangene oder tatsächlich gehaltene Stunde bleibt im bisherigen Verlauf.');
   moves.push({key:sourceKey,from:source.date||'',to:'',fromSlot:source.slot||0});
   return {moves,parked,warnings,action};
  }
@@ -41,7 +41,7 @@ function plan(input){
  if(action==='carry_inline'){
   return {moves,parked,warnings,action,inline:{sourceKey,targetId,topicKey:onTarget?.key||null,targetDate:target.date,targetSlot:target.slot,timetableId:target.timetableId||''}};
  }
- const historical=!!source.held; // A past unheld Soll-Stunde can be moved; the original Ist card stays historical.
+ const historical=!!source.held||!!source.date&&source.date<today; // Copy a past topic forward without modifying its original Soll or Ist record.
  const duplicate=action==='continue'||historical;
  const virtualKey=duplicate?'NEW:'+sourceKey:sourceKey;
  if(action==='swap'){
