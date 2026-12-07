@@ -24,7 +24,7 @@ function badge(l){
   statusMeta[l.status]?.[0]||'Offen';
 }
 function grip(q,u,held){
- return held?'<span class="v312-fixed" aria-label="Gehaltene Stunde: Position geschützt" title="Gehalten · nicht verschiebbar">🔒</span>':
+ return held?'<span class="v312-fixed" aria-label="Geschützter Termin" title="Vergangen, gehalten oder fester Termin · nicht verschiebbar">🔒</span>':
   '<span role="button" tabindex="0" draggable="true" class="v311-handle v312-grip" '+
   'data-v311-handle="'+safe(u.id)+'" title="Stunde an eine andere Position ziehen" '+
   'aria-label="'+safe(u.title)+' verschieben (Alt + Pfeil hoch oder runter)">⋮⋮</span>';
@@ -35,7 +35,7 @@ function card(q,u,p,held){
   date?fmtDate(date):'Datum offen';
  const locked=held||links.some(v182IsHeld);
  const title=safe(u.title||'Geplante Stunde'),actual=links.filter(l=>l.date),status=
-  locked?'Gehalten':links.length?badge(links[0]):'Noch nicht vorbereitet';
+  locked?(links.some(v182IsHeld)?'Gehalten':links.some(v182IsCanceled)?'Ausgefallen':'Termin geschützt'):links.length?badge(links[0]):'Noch nicht vorbereitet';
  const notes=links.length>1?'<small class="v312-multiple">'+links.length+
   ' Stundenkarten verknüpft · beide bleiben erhalten</small>':'';
  // The old implementation omitted undated duplicates entirely and gave
@@ -74,7 +74,7 @@ function unmatched(q){
 }
 function schedule(q,order){
  try{return new Map(CORE.preview(q,order).rows.map(p=>[p.id,p]));}
- catch(e){return new Map((q.plan||[]).map(u=>[u.id,{date:u.plannedDate||''}]));}
+ catch(e){return new Map((q.plan||[]).map(u=>[u.id,{date:u.plannedDate||'',held:!!u.plannedDate&&u.plannedDate<iso(new Date())||unitLessonLinks(q,u).some(l=>v182IsHeld(l)||v182IsCanceled(l))}]));}
 }
 function content(q){
  const draft=CORE.getDraft(),current=(q.plan||[]).map(u=>u.id);
@@ -86,7 +86,7 @@ function content(q){
   '<div class="v312-head"><div><span class="eyebrow">DEINE STUNDEN IN DIESER REIHE</span>'+
   '<h3>Hier Stunden verschieben</h3>'+
   '<p>Greife <strong>⋮⋮</strong> und ziehe eine Stunde an ihren neuen Platz. '+
-  'Die anderen offenen Stunden rücken in der Vorschau mit. <strong>Gehaltene Stunden bleiben fest.</strong></p>'+
+  'Die anderen zukünftigen Stunden rücken in der Vorschau mit, auch wenn sie vorbereitet sind. <strong>Vergangene und gehaltene Termine bleiben fest.</strong></p>'+
   '</div><div class="v312-actions-top"><button class="primary" type="button" data-v311-save '+(dirty?'':'disabled')+'>'+
   'Reihenfolge speichern</button><button class="secondary" type="button" data-v311-cancel '+(dirty?'':'hidden')+'>'+
   'Verwerfen</button></div></div>'+
@@ -94,7 +94,7 @@ function content(q){
   (draft?.qid===q.id?'Noch nicht gespeichert – Änderungen prüfen.':'Noch keine Änderungen.')+'</small>'+
   '<div class="linked-lessons v311-list v312-actual-list" data-v311-list="actual">'+
   order.map(id=>byId.get(id)).filter(Boolean).map(u=>card(q,u,planned.get(u.id),
-   unitLessonLinks(q,u).some(v182IsHeld))).join('')+'</div>'+
+   !!planned.get(u.id)?.held||unitLessonLinks(q,u).some(v182IsHeld))).join('')+'</div>'+
   unmatched(q)+'</section>';
 }
 const previousPanel=sequencePanel;
