@@ -1,17 +1,21 @@
-/* V0.33.48 – course-wide, preview-only planning deltas. */
+/* V0.33.60 – future planning remains editable; preserve history and prepared revisions. */
 const SC_COURSE_DELTA_V3348=(function(){
 'use strict';
 const copy=x=>JSON.parse(JSON.stringify(x)),key=s=>s.date+'|'+Number(s.slot),
  text=(v,max)=>{if(typeof v!=='string'||v.length>max)throw Error('Ungültiges Textfeld im Änderungsblock.');return v.trim();};
 const fields={title:500,content:12000,objective:4000,material:5000,notes:3000,homework:3000};
 function history(l){return l.status==='done'||l.status==='cancelled'||!!l.executionV180?.type||!!l.actualV270?.savedAt||!!l.heldAtV182||!!l.reflectionV182?.completedAt;}
-function prepared(l){return !!(history(l)||l.source==='manual'||l.manualPinnedV272||l.teacherChoiceV3331?.chosenAt||l.v180MovedFrom||l.presentationReady||l.presentationBlobKeyV180||l.aiImportAt||l.manualPlanReadyV177||l.notes||l.reflectionV182?.note||l.carryoverV275||['materials','printPlan','phasePlan','slides','prepTasks','plannedSteps','completedSteps','customResourceHintsV176'].some(k=>l[k]?.length)||Object.keys(l.resourceBundlesV176||{}).length);}
+function needsReview(l){const r=l.courseDeltaReviewV3360;return !!r&&String(l.aiImportAt||'')===r.aiImportAt&&String(l.manualPlanAtV177||'')===r.manualPlanAt;}
+function prepared(l){return !!(!needsReview(l)&&(l.aiImportAt||l.manualPlanReadyV177||(l.phasePlan?.length&&l.slides?.length)||l.presentationReady));}
+function hasMaterial(l){return !!(l.materials?.length||l.printPlan?.length||l.customResourceHintsV176?.length||Object.keys(l.resourceBundlesV176||{}).length);}
+function hasWork(l){return !!(history(l)||prepared(l)||l.courseDeltaReviewV3360||l.source==='manual'||l.manualPinnedV272||l.teacherChoiceV3331?.chosenAt||l.v180MovedFrom||l.presentationBlobKeyV180||l.notes||l.reflectionV182?.note||l.carryoverV275||hasMaterial(l)||['phasePlan','slides','prepTasks','plannedSteps','completedSteps'].some(k=>l[k]?.length));}
+function protectedUnit(u,ls,today){return !!(u.plannedDate&&u.plannedDate<today||ls.some(l=>history(l)||l.date&&l.date<today));}
 function token(i){return SC_DELTA_V3337.hash([i.courseId,i.schoolYear,i.today,i.sequences,i.lessons,i.slots,i.catalog,i.evidence]);}
 function preview(raw,i){
  const x=SC_DELTA_V3337.block(raw,'SCHULCOCKPIT_COURSE_PLAN_DELTA');
  if(x.schema!=='schulcockpit.course-plan-delta.v1'||x.courseId!==i.courseId||x.schoolYear!==i.schoolYear||x.baseToken!==token(i))throw Error('Antwort gehört zu einem anderen Kurs, Schuljahr oder älteren Planungsstand. Bitte aktuellen Prompt kopieren.');
  if(!Array.isArray(x.operations)||!x.operations.length||x.operations.length>60)throw Error('Bitte 1–60 konkrete Änderungsoperationen angeben.');
- const seqs=copy(i.sequences),cards=copy(i.lessons),qmap=new Map(seqs.map(q=>[q.id,q])),units=new Map(),old=new Map(),occupied=new Map(),blocked=new Set(),changes=new Set(),edited=new Set(),removed=new Set(),created=new Set(),touched=new Set(),reason=new Map();
+ const seqs=copy(i.sequences),cards=copy(i.lessons),qmap=new Map(seqs.map(q=>[q.id,q])),units=new Map(),old=new Map(),occupied=new Map(),blocked=new Set(),changes=new Set(),edited=new Set(),removed=new Set(),created=new Set(),touched=new Set(),reason=new Map(),unavailable=new Set(),notices=new Map(),revisions=[];
  const slots=i.slots.filter(s=>s.date>=i.today).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.slot-b.slot),slotmap=new Map(slots.map((s,j)=>[key(s),j]));
  if(slots.length!==slotmap.size)throw Error('Doppelte Fachtermine im Stundenplan.');
  const linked=id=>cards.filter(l=>l.planReference?.unitId===id);
@@ -22,7 +26,7 @@ function preview(raw,i){
  }
  for(const l of cards){
   const j=slotmap.get(key(l));if(j===undefined)continue;
-  if(history(l)||(!units.has(l.planReference?.unitId)&&prepared(l)))blocked.add(j);
+  if(history(l)||(!units.has(l.planReference?.unitId)&&hasWork(l)))blocked.add(j);
  }
  for(const {q,u} of units.values()){
   if(u.skippedThisYearV201||!u.plannedDate||u.plannedDate<i.today)continue;
@@ -30,10 +34,11 @@ function preview(raw,i){
   const own=linked(u.id).filter(l=>l.date===u.plannedDate);
   const exactSlot=Number(u.plannedSlotV272)|| (own.length===1?Number(own[0].slot):0);
   if(exactSlot)candidates=candidates.filter(x=>Number(x.s.slot)===exactSlot);
-  if(candidates.length!==1)throw Error('Termin nicht eindeutig oder nicht regulär: '+u.title+' · '+u.plannedDate+'. Bitte zuerst die bestehende Zuordnung prüfen.');
+  if(!candidates.length){unavailable.add(u.id);continue;}
+  if(candidates.length!==1)throw Error('Termin nicht eindeutig: '+u.title+' · '+u.plannedDate+'. Bitte zuerst die bestehende Zuordnung prüfen.');
   const j=candidates[0].j;if(occupied.has(j))throw Error('Doppelte Soll-Belegung: '+u.plannedDate+'.');
   occupied.set(j,u.id);
-  if(linked(u.id).some(l=>history(l)||l.date&&l.date<i.today)||i.evidence.some(e=>(e.unitId===u.id||linked(u.id).some(l=>l.id===e.lessonId))&&e.status==='done'))blocked.add(j);
+  if(protectedUnit(u,linked(u.id),i.today))blocked.add(j);
  }
  const allowed=new Set(i.catalog.map(c=>c.id));
  function patch(u,c,insert=false){
@@ -50,11 +55,43 @@ function preview(raw,i){
  function editable(op){
   const hit=units.get(op.unitId);
   if(!hit||hit.q.id!==op.sequenceId||hit.u.skippedThisYearV201)throw Error('Zielstunde nicht eindeutig aktiv.');
-  if(hit.u.plannedDate&&hit.u.plannedDate<i.today||linked(hit.u.id).some(history))throw Error('Vergangene oder gehaltene Stunden sind geschützt: '+hit.u.title);
-  if(linked(hit.u.id).some(prepared)||evidence(hit.u.id))throw Error('Vorbereitete oder mit Nachweisen verknüpfte Stunde bitte einzeln bearbeiten: '+hit.u.title);
+  if(protectedUnit(hit.u,linked(hit.u.id),i.today))throw Error('Vergangene oder gehaltene Stunden sind geschützt: '+hit.u.title);
+  if(unavailable.has(hit.u.id))throw Error('Der Termin ist kein regulärer freier Fachtermin (z. B. Klassenarbeit oder Schulveranstaltung): '+hit.u.title);
   return hit;
  }
  const seen=new Set(),insertions=[];
+ let serial=0;
+ function allocate(q,changeset,base=null){
+  let id;do{id='unit-delta-'+token(i)+'-'+(++serial);}while(units.has(id));
+  const u={id,title:'',hours:base?.hours||'1',plannedDate:'',content:'',objective:'',material:'',notes:'',homework:'',competencyIdsV202:[]};
+  if(base){for(const k of Object.keys(fields))u[k]=base[k]||'';u.competencyIdsV202=copy(base.competencyIdsV202||[]);}
+  patch(u,changeset,!base);q.plan=q.plan||[];q.plan.push(u);units.set(id,{q,u});created.add(id);changes.add(id);touched.add(q.id);return u;
+ }
+ function position(id){return [...occupied].find(([,v])=>v===id)?.[0];}
+ function park(q,u,why){
+  u.parkedFromV275={date:u.plannedDate||'',slot:u.plannedSlotV272||0,reason:why};
+  u.skippedThisYearV201=true;u.plannedDate='';delete u.plannedSlotV272;
+  const j=position(u.id);if(j!==undefined)occupied.delete(j);
+  removed.add(u.id);changes.add(u.id);touched.add(q.id);reason.set(u.id,why);
+  if(evidence(u.id))notices.set(u.id,'Verknüpfte Nachweise bleiben bei der geparkten ursprünglichen Stunde erhalten.');
+ }
+ function place(q,u,j,why){
+  const prev=position(u.id);if(prev!==undefined)occupied.delete(prev);
+  if(occupied.has(j)||blocked.has(j))throw Error('Zieltermin ist nicht frei: '+slots[j]?.date);
+  occupied.set(j,u.id);u.plannedDate=slots[j].date;u.plannedSlotV272=slots[j].slot;delete u.overflowV280;
+  changes.add(u.id);touched.add(q.id);reason.set(u.id,why);
+ }
+ function replaceUnit(q,u,op,base){
+  const j=position(u.id),original=copy(u);
+  if(j!==undefined&&blocked.has(j))throw Error('Geschützter Fachtermin: '+u.title);
+  park(q,u,'Alte Fassung parken');
+  const next=allocate(q,op.changes,base?original:null);
+  next.replacesUnitV3360=u.id;u.replacedByUnitV3360=next.id;
+  reason.set(next.id,'Neue Fassung (Ersatz)');
+  if(j!==undefined)place(q,next,j,'Neue Fassung (Ersatz)');
+  notices.set(next.id,'Bisherige Vorbereitung, Dateien und Kopieraufträge bleiben in der alten Fassung. Neue Fassung separat vorbereiten.');
+  revisions.push({previous:u.id,next:next.id});
+ }
  for(const op of x.operations){
   if(!op||typeof op!=='object')throw Error('Ungültige Operation.');
   if(op.op==='insert'){
@@ -63,26 +100,52 @@ function preview(raw,i){
    if(insertions.some(a=>a.j===j))throw Error('Zwei neue Stunden am selben Fachtermin.');
    insertions.push({op,q,j});continue;
   }
-  if(!['update','remove'].includes(op.op)||seen.has(op.unitId))throw Error('Unbekannte oder doppelte Änderungsoperation.');
+  if(!['update','remove','move','swap','replace'].includes(op.op)||seen.has(op.unitId))throw Error('Unbekannte oder doppelte Änderungsoperation.');
   seen.add(op.unitId);const {q,u}=editable(op);
   if(op.op==='update'){
    if(!Object.keys(op.changes||{}).length)throw Error('Leere Änderung.');
-   if(Object.hasOwn(op.changes,'material')&&(u.materialLinksV184?.length||u.pendingMaterialReferencesV184?.length||u.referenceMaterialsV184?.length))throw Error('Materialverknüpfungen der Stunde bitte im Materialeditor ändern: '+u.title);
-   const prior=copy(u);patch(u,op.changes);u.previousPlanV3348=[...(u.previousPlanV3348||[]),{title:prior.title,content:prior.content,objective:prior.objective,material:prior.material,notes:prior.notes,homework:prior.homework,competencyIdsV202:prior.competencyIdsV202}];
+   const prior=copy(u),next=copy(u);patch(next,op.changes);
+   const materialChanged=String(next.material||'')!==String(prior.material||'');
+   if(materialChanged&&(u.materialLinksV184?.length||u.pendingMaterialReferencesV184?.length||u.referenceMaterialsV184?.length||linked(u.id).some(hasMaterial))){
+    replaceUnit(q,u,op,true);continue;
+   }
+   patch(u,op.changes);u.previousPlanV3348=[...(u.previousPlanV3348||[]),{title:prior.title,content:prior.content,objective:prior.objective,material:prior.material,notes:prior.notes,homework:prior.homework,competencyIdsV202:prior.competencyIdsV202}];
    edited.add(u.id);reason.set(u.id,'Inhalt ändern');
+   const substantive=['title','content','objective','material','competencyIdsV202'].some(k=>JSON.stringify(prior[k]??'')!==JSON.stringify(u[k]??''));
+   const work=linked(u.id);
+   if(substantive&&work.some(l=>prepared(l)||l.presentationBlobKeyV180||l.courseDeltaReviewV3360)){
+    for(const l of work){
+     if(!prepared(l)&&!l.presentationBlobKeyV180&&!l.courseDeltaReviewV3360)continue;
+     l.courseDeltaReviewV3360={previousTitle:l.title||prior.title,aiImportAt:String(l.aiImportAt||''),manualPlanAt:String(l.manualPlanAtV177||'')};
+     l.manualPlanReadyV177=false;l.presentationReady=false;l.status='open';
+    }
+    notices.set(u.id,'Vorhandene Detailplanung und PPT-Datei bleiben erhalten, müssen für den geänderten Inhalt aber erneut bestätigt werden.');
+   }
+   if(evidence(u.id))notices.set(u.id,[notices.get(u.id),'Verknüpfte Nachweise bleiben unverändert; ihre inhaltliche Passung prüfen.'].filter(Boolean).join(' '));
+  }else if(op.op==='remove'){
+   park(q,u,'Aus aktiver Planung nehmen');
+  }else if(op.op==='replace'){
+   replaceUnit(q,u,op,false);continue;
   }else{
-   u.parkedFromV275={date:u.plannedDate||'',slot:u.plannedSlotV272||0,reason:'Kursweiter Änderungsimport'};
-   u.skippedThisYearV201=true;u.plannedDate='';delete u.plannedSlotV272;
-   for(const [j,id] of occupied)if(id===u.id)occupied.delete(j);
-   removed.add(u.id);reason.set(u.id,'Aus aktiver Planung nehmen');
+   const j=slotmap.get(key({date:op.date,slot:op.slot})),from=position(u.id);
+   if(j===undefined||blocked.has(j)||from!==undefined&&blocked.has(from))throw Error('Bitte einen ungeschützten regulären Fachtermin wählen: '+op.date);
+   if(j===from)throw Error('Die Stunde liegt bereits am gewählten Termin.');
+   const other=occupied.get(j);
+   if(op.op==='move'){
+    if(other)throw Error('Zieltermin ist belegt. Bitte swap (Tausch) oder einen freien Termin verwenden.');
+    place(q,u,j,'Stunde verschieben');
+   }else{
+    if(from===undefined||!other)throw Error('Tauschen benötigt zwei belegte zukünftige Fachtermine.');
+    const hit=units.get(other);editable({sequenceId:hit.q.id,unitId:other});
+    if(seen.has(other))throw Error('Die Tauschstunde wurde bereits ausdrücklich geändert.');
+    seen.add(other);occupied.delete(from);occupied.delete(j);
+    place(q,u,j,'Stunde tauschen');place(hit.q,hit.u,from,'Stunde tauschen');
+   }
   }
   changes.add(u.id);touched.add(q.id);
  }
- let serial=0;
  for(const {op,q,j} of insertions.sort((a,b)=>a.j-b.j)){
-  let id;do{id='unit-delta-'+token(i)+'-'+(++serial);}while(units.has(id));
-  const u={id,title:'',hours:'1',plannedDate:'',content:'',objective:'',material:'',notes:'',homework:'',competencyIdsV202:[]};
-  patch(u,op.changes,true);q.plan=q.plan||[];q.plan.push(u);units.set(id,{q,u});created.add(id);changes.add(id);reason.set(id,'Neue Stunde einschieben');touched.add(q.id);
+  const u=allocate(q,op.changes),id=u.id;reason.set(id,'Neue Stunde einschieben');
   // Displace along real course slots only until a gap is reached. Skip locked
   // slots. Existing unrelated gaps, past hours and undated drafts stay intact.
   let carry=id;
@@ -130,7 +193,7 @@ function preview(raw,i){
    let lid='lesson-'+id;while(cards.some(l=>l.id===lid))lid+='-new';
    cards.push({id:lid,classId:i.courseId,kind:'course',source:'timetable',date:s.date,slot:s.slot,period:s.period||'',timetableId:s.timetableId||'',status:'open',title:u.title,objective:u.objective||'',sequenceId:q.id,unit:q.title,planReference:{unitId:id,title:u.title,plannedDate:s.date,content:u.content||'',objective:u.objective||'',material:u.material||'',notes:u.notes||'',autoMatched:false},plannedSteps:[],completedSteps:[],phasePlan:[],slides:[],prepTasks:[],materials:[],printPlan:[]});
   }
-  changesList.push({id,sequence:q.title,title:u.title,oldTitle:before?.title||'',from:before?.date||'',fromSlot:before?.slot||0,to:u.plannedDate||'',slot:u.plannedSlotV272||0,action:reason.get(id),edited:edited.has(id)});
+  changesList.push({id,sequence:q.title,title:u.title,oldTitle:before?.title||'',from:before?.date||'',fromSlot:before?.slot||0,to:u.plannedDate||'',slot:u.plannedSlotV272||0,action:reason.get(id),edited:edited.has(id),notice:notices.get(id)||''});
  }
  // Only resolve collisions at the modified destinations. Blank legacy cards
  // are parked intact, never removed; unrelated/manual cards block the import.
@@ -139,7 +202,7 @@ function preview(raw,i){
   const here=cards.filter(l=>l.date&&key(l)===k),canonical=here.filter(l=>changes.has(l.planReference?.unitId));
   if(canonical.length!==1)throw Error('Stundenkarten nicht eindeutig am '+k);
   for(const l of here)if(l!==canonical[0]){
-   if(prepared(l)||units.has(l.planReference?.unitId))throw Error('Andere aktive oder vorbereitete Stundenkarte am '+k);
+   if(hasWork(l)||units.has(l.planReference?.unitId))throw Error('Andere nicht eindeutig zugeordnete Stundenkarte am '+k+'. Bitte diese Karte zuerst mit ihrem Soll-Thema verbinden.');
    l.scheduleParkedV275={...(l.scheduleParkedV275||{}),previousDate:l.date,previousSlot:l.slot,reason:'Durch kursweiten Einschub ersetzt'};l.date='';if(l.planReference)l.planReference.plannedDate='';
   }
  }
@@ -150,6 +213,6 @@ function preview(raw,i){
  }
  return {sequences:seqs,lessons:cards,changes:changesList.sort((a,b)=>(a.to||a.from||'9999').localeCompare(b.to||b.from||'9999')||a.slot-b.slot),baseToken:token(i)};
 }
-return {token,preview,history,prepared};
+return {token,preview,history,prepared,hasWork,protectedUnit,needsReview};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_COURSE_DELTA_V3348;
