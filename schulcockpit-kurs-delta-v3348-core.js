@@ -15,7 +15,7 @@ function preview(raw,i){
  const x=SC_DELTA_V3337.block(raw,'SCHULCOCKPIT_COURSE_PLAN_DELTA');
  if(x.schema!=='schulcockpit.course-plan-delta.v1'||x.courseId!==i.courseId||x.schoolYear!==i.schoolYear||x.baseToken!==token(i))throw Error('Antwort gehört zu einem anderen Kurs, Schuljahr oder älteren Planungsstand. Bitte aktuellen Prompt kopieren.');
  if(!Array.isArray(x.operations)||!x.operations.length||x.operations.length>60)throw Error('Bitte 1–60 konkrete Änderungsoperationen angeben.');
- const seqs=copy(i.sequences),cards=copy(i.lessons),qmap=new Map(seqs.map(q=>[q.id,q])),units=new Map(),old=new Map(),occupied=new Map(),blocked=new Set(),changes=new Set(),edited=new Set(),removed=new Set(),created=new Set(),touched=new Set(),reason=new Map(),unavailable=new Set(),notices=new Map(),revisions=[];
+ const seqs=copy(i.sequences),cards=copy(i.lessons),qmap=new Map(seqs.map(q=>[q.id,q])),units=new Map(),old=new Map(),occupied=new Map(),blocked=new Set(),changes=new Set(),edited=new Set(),removed=new Set(),created=new Set(),touched=new Set(),reason=new Map(),unavailable=new Set(),notices=new Map();
  const slots=i.slots.filter(s=>s.date>=i.today).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.slot-b.slot),slotmap=new Map(slots.map((s,j)=>[key(s),j]));
  if(slots.length!==slotmap.size)throw Error('Doppelte Fachtermine im Stundenplan.');
  const linked=id=>cards.filter(l=>l.planReference?.unitId===id);
@@ -73,7 +73,10 @@ function preview(raw,i){
   u.skippedThisYearV201=true;u.plannedDate='';delete u.plannedSlotV272;
   const j=position(u.id);if(j!==undefined)occupied.delete(j);
   removed.add(u.id);changes.add(u.id);touched.add(q.id);reason.set(u.id,why);
-  if(evidence(u.id))notices.set(u.id,'Verknüpfte Nachweise bleiben bei der geparkten ursprünglichen Stunde erhalten.');
+  const notes=[];
+  if(linked(u.id).some(hasWork))notes.push('Dateien, Vorbereitung und Kopierentscheidungen bleiben auf der geparkten Stundenkarte erhalten.');
+  if(evidence(u.id))notes.push('Verknüpfte Nachweise bleiben bei der geparkten ursprünglichen Stunde erhalten.');
+  if(notes.length)notices.set(u.id,notes.join(' '));
  }
  function place(q,u,j,why){
   const prev=position(u.id);if(prev!==undefined)occupied.delete(prev);
@@ -90,7 +93,6 @@ function preview(raw,i){
   reason.set(next.id,'Neue Fassung (Ersatz)');
   if(j!==undefined)place(q,next,j,'Neue Fassung (Ersatz)');
   notices.set(next.id,'Bisherige Vorbereitung, Dateien und Kopieraufträge bleiben in der alten Fassung. Neue Fassung separat vorbereiten.');
-  revisions.push({previous:u.id,next:next.id});
  }
  for(const op of x.operations){
   if(!op||typeof op!=='object')throw Error('Ungültige Operation.');
@@ -144,8 +146,9 @@ function preview(raw,i){
   }
   changes.add(u.id);touched.add(q.id);
  }
- for(const {op,q,j} of insertions.sort((a,b)=>a.j-b.j)){
-  const u=allocate(q,op.changes),id=u.id;reason.set(id,'Neue Stunde einschieben');
+ for(const insertion of insertions.sort((a,b)=>a.j-b.j)){
+  const {op,q,j}=insertion;
+  const u=allocate(q,op.changes),id=u.id;insertion.id=id;reason.set(id,'Neue Stunde einschieben');
   // Displace along real course slots only until a gap is reached. Skip locked
   // slots. Existing unrelated gaps, past hours and undated drafts stay intact.
   let carry=id;
@@ -164,7 +167,7 @@ function preview(raw,i){
  }
  // New insertions are chronological; an earlier insertion never moves a
  // later requested new unit away from its explicitly chosen target.
- for(const {j} of insertions)if(!created.has(occupied.get(j)))throw Error('Einschübe kollidieren miteinander.');
+ for(const {j,id} of insertions)if(occupied.get(j)!==id)throw Error('Einschübe kollidieren miteinander.');
  const changesList=[];
  for(const id of changes){
   const {q,u}=units.get(id),before=old.get(id),dest=u.plannedDate?slots.find(s=>s.date===u.plannedDate&&Number(s.slot)===Number(u.plannedSlotV272)):null;

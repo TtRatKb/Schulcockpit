@@ -29,11 +29,13 @@ const state={settings:{schoolYear:'2026/27'},sequences:[q],
  timetable:[{id:'tt-r9',classId:'religion9',weekday:2,slot:2,period:'3. Stunde'}]};
 let saves=0,renders=0,failed=false,alerts=[];
 const doc={querySelectorAll:()=>[],querySelector:()=>null};
+let fixtureToday='2026-11-02';
+class FixtureDate extends Date{constructor(...a){if(a.length)super(...a);else super(fixtureToday+'T12:00:00Z');}}
 const context={
  state,window:{},document:doc,modal:{type:'sequence',id:q.id},
  seq:id=>state.sequences.find(x=>x.id===id),
  lesson:id=>state.lessons.find(x=>x.id===id),
- SC_SEQUENCE_DRAG_V311:C,Date,console,structuredClone,
+ SC_SEQUENCE_DRAG_V311:C,Date:FixtureDate,console,structuredClone,
  v182IsHeld:l=>l?.status==='done',
  v182IsCanceled:l=>l?.executionV180?.type==='cancelled',
  v201UnitSkipped:u=>!!u?.skippedThisYearV201,
@@ -135,5 +137,8 @@ assert.equal(lessons.find(x=>x.id==='lesson-ethics').date,'2027-01-12');
  failed=false;
  assert.deepEqual(state.sequences,originalState.sequences);
  assert.deepEqual(state.lessons,originalState.lessons);
+ fixtureToday='2026-12-07';q=state.sequences[0];
+ const past=q.plan.find(u=>u.plannedDate==='2026-11-10');assert(api.getRows(q).find(x=>x.id===past.id).held,'past open dates are protected even without held flag');
+ assert(!context.sequencePanel(q).includes('data-v311-handle="'+past.id+'"'));
  console.log('V311 UI and data flow: stage/save, actual held lock, original materials, linked lesson moved, stale PPT refreshed, collisions and rollback OK');
 })().catch(e=>{console.error(e);process.exitCode=1;});
