@@ -108,7 +108,10 @@ function attach(l,x,h,mode){
  const old=resourceBundleV176(l,h);
  const existing=(l.printPlan||[]).find(p=>p.materialId===m.id&&p.variantId===v.id);
  const override=l.resourceOverrides?.[resourceKeyV14(h)];
- if(!existing&&mode!=='none'&&override&&override!=='print')return false;
+ const requestedType=mode==='none'?'digital':'print';
+ // A new explicit link may correct an unlinked, misclassified hint.
+ // Existing prepared packages and explicit non-file choices remain protected.
+ if(!existing&&override&&override!==requestedType&&(old?.items?.length||!['digital','print'].includes(override)))return false;
  if(old?.items?.some(i=>i.materialId!==m.id||i.variantId!==v.id))return false; // Never replace a prepared package.
  if(old?.reusedV183||old?.deferred)return false;
  if(!rawResourceLinesV14(l).some(n=>resourceKeyV14(n)===resourceKeyV14(h))){
@@ -120,7 +123,7 @@ function attach(l,x,h,mode){
  l.materials=l.materials||[];if(!l.materials.includes(m.id))l.materials.push(m.id);
  l.resourceManualV183=l.resourceManualV183||{};l.resourceManualV183[resourceKeyV14(h)]={materialId:m.id,variantId:v.id};
  l.printPlan=l.printPlan||[];
- if(!existing&&!l.resourceOverrides?.[resourceKeyV14(h)])setResourceTypeV14(l,h,mode==='none'?'digital':'print');
+ if(!existing)setResourceTypeV14(l,h,requestedType);
  if(!existing&&mode!=='none'&&resourceTypeV14(l,h)==='print'&&isPrintVariantV176(v,m)){
   const p=ensurePlan(l,m.id,v.id);p.needed=true;p.mode=mode;p.count=x.copies==='class'?Number(cls(l.classId)?.students)||0:Number(x.copies)||0;p.alreadyPrinted=!!x.reuse;p._v184configured=true;
  }
@@ -144,7 +147,7 @@ async function apply(index,selection,mode){
   if(!m||!v)throw Error('Die ausgewählte Datei „'+opt.label+'“ ist nicht eindeutig lokal verfügbar. Es wird keine andere Fassung ersatzweise verknüpft.');
   if(prior&&linkReady(prior)&&(prior.materialId!==m.id||prior.variantId!==v.id))throw Error('Die bereits verknüpfte Fassung stimmt nicht mit der ausgewählten Datei überein.');
   if(!confirmPrint(v,m,mode,message=>window.confirm(message)))throw Error('Druckfreigabe abgebrochen. Keine Änderung gespeichert.');
-  const x={materialId:m.id,variantId:v.id,catalogId:m.catalogId||hit.catalogId||'',canonical:v.fileName||m.title,displayTitle:r.title,hintV3347:r.title,kind:r.kind||'file',printMode:mode,copies:r.copies??prior?.copies??'class',reuse:r.reuse??prior?.reuse??false};
+  const x={materialId:m.id,variantId:v.id,catalogId:m.catalogId||hit.catalogId||'',canonical:v.fileName||m.title,displayTitle:r.title,hintV3347:r.title,kind:mode==='none'?(r.kind||'file'):'file',printMode:mode,copies:r.copies??prior?.copies??'class',reuse:r.reuse??prior?.reuse??false};
   const links=u.materialLinksV184||[];
   u.materialLinksV184=links.filter(y=>y!==prior).concat(x);
   u.pendingMaterialReferencesV184=(u.pendingMaterialReferencesV184||[]).filter(y=>key(y.title)!==key(r.title));
