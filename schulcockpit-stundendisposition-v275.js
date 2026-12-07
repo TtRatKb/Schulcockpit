@@ -12,6 +12,7 @@ function isConcrete(l){return !!l&&(concretePlanReadyV12(l)||!!l.presentationRea
  (l.phasePlan||[]).length>0||(l.slides||[]).length>0||(l.printPlan||[]).length>0||
  (l.materials||[]).length>0||l.source==='manual'||!!l.manualPinnedV272);}
 function realCourse(l){return l?.classId&&l.kind!=='group'&&!l.groupId;}
+function historical(l){return !!l&&(v182IsHeld(l)||v182IsCanceled(l)||l.status==='cancelled'||!!l.actualV270?.savedAt||!!l.heldAtV182||!!l.reflectionV182?.completedAt);}
 function items(cid,year){
  const qs=v190PlanningSequences(cid,year);
  return qs.flatMap(q=>(q.plan||[]).filter(u=>!v201UnitSkipped(u)||u.parkedFromV275)
@@ -37,7 +38,7 @@ function context(){
   if(l.classId!==draft.cid||!realCourse(l)||!l.date||l.date<currentDay())continue;
   const slot=exactSlot(l,ss);if(!slot)continue;
   const key=core.slotId(slot),source=all.find(x=>x.u.id===l.planReference?.unitId);
-  if(v182IsHeld(l)||v182IsCanceled(l)){
+  if(historical(l)){
     blocked.push(key);if(source)anchors.push(source.key);
   }else if(isConcrete(l)){
     // Only genuinely unlinked drafted lessons need a manual reconciliation.
@@ -48,7 +49,7 @@ function context(){
  }
  for(const x of all){
    if((state.lessons||[]).some(l=>l.classId===draft.cid&&
-     l.planReference?.unitId===x.u.id&&v182IsHeld(l)))x.held=true;
+     l.planReference?.unitId===x.u.id&&historical(l)))x.held=true;
  }
  return {qs,all,ss,blocked,anchors,warnings};
 }
@@ -146,7 +147,7 @@ function dispositionModal(){
  '</section>')+
  '<div class="v275-actions"><button type="button" class="secondary" data-action="modal-close">Abbrechen</button>'+
  '<button type="button" class="primary" data-v275-apply '+(error||(!moved.length&&!parked.length&&!data?.result?.inline)?'disabled':'')+
- '>Änderung übernehmen</button></div><p class="microcopy">Gehaltene Unterrichtsstunden und feste Klassenarbeitstermine werden nie überschrieben. Vorbereitete zukünftige Stunden rücken beim Einfügen und Verschieben samt Materialien mit. Gehaltene Ist-Stunden und Klassenarbeitstermine bleiben unverändert.</p>'+
+ '>Änderung übernehmen</button></div><p class="microcopy">Vergangene Termine, tatsächlich gehaltene oder ausgefallene Stunden und feste Klassenarbeiten bleiben unverändert. Vorbereitete zukünftige Stunden sind frei verschiebbar. Ein vergangenes Thema kann erneut eingeplant werden, ohne den ursprünglichen Termin zu verändern.</p>'+
  '</div></section></div>';
 }
 function restoreBackup(backup){
