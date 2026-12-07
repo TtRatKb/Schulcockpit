@@ -9,7 +9,7 @@ const originalPrintCheck=isPrintVariantV176;
 isPrintVariantV176=function(v,m){
  // A confirmed correction belongs to this file, not to the material group or
  // its other variants. Solutions retain their existing special protection.
- return v?.type!=='solution'&&(v?.printClassificationV3359==='print'||originalPrintCheck(v,m));
+ return v?.type!=='solution'&&((v?.printClassificationV3359?.fileName===v?.fileName&&v?.printClassificationV3359?.fileKey===v?.fileKey&&!!v?.fileKey)||originalPrintCheck(v,m));
 };
 function selectedVariant(m,opt){
  if(!m||!opt)return null;
@@ -20,7 +20,7 @@ function confirmPrint(v,m,mode,ask){
  if(mode==='none'||isPrintVariantV176(v,m))return true;
  if(v.type==='solution')throw Error('Die ausgewählte Datei „'+v.fileName+'“ ist als Lösungsfassung gekennzeichnet. Bitte prüfe die Dateiauswahl oder korrigiere die Fassung im Materialeditor; Lösungen werden nicht automatisch als Klassensatz freigegeben.');
  if(!ask('„'+v.fileName+'“ ist bisher als digitales oder Lehrkraftmaterial eingestuft.\n\nDiese konkrete Datei trotzdem als Druckmaterial freigeben und mit dem gewählten Kopiermodus verknüpfen? Andere Fassungen und vorhandene Kopieraufträge bleiben unverändert.'))return false;
- v.printClassificationV3359='print';
+ v.printClassificationV3359={fileName:v.fileName,fileKey:v.fileKey};
  return true;
 }
 function candidates(q){
@@ -106,6 +106,9 @@ function attach(l,x,h,mode){
  if(history(l)||l.v180MovedFrom||v183HiddenHint(l,h)||l.resourceManualV183?.[resourceKeyV14(h)]?.cleared)return false;
  const m=mat(x.materialId),v=variant(x.materialId,x.variantId);if(!local(v)||!m)return false;
  const old=resourceBundleV176(l,h);
+ const existing=(l.printPlan||[]).find(p=>p.materialId===m.id&&p.variantId===v.id);
+ const override=l.resourceOverrides?.[resourceKeyV14(h)];
+ if(!existing&&mode!=='none'&&override&&override!=='print')return false;
  if(old?.items?.some(i=>i.materialId!==m.id||i.variantId!==v.id))return false; // Never replace a prepared package.
  if(old?.reusedV183||old?.deferred)return false;
  if(!rawResourceLinesV14(l).some(n=>resourceKeyV14(n)===resourceKeyV14(h))){
@@ -117,7 +120,6 @@ function attach(l,x,h,mode){
  l.materials=l.materials||[];if(!l.materials.includes(m.id))l.materials.push(m.id);
  l.resourceManualV183=l.resourceManualV183||{};l.resourceManualV183[resourceKeyV14(h)]={materialId:m.id,variantId:v.id};
  l.printPlan=l.printPlan||[];
- const existing=l.printPlan.find(p=>p.materialId===m.id&&p.variantId===v.id);
  if(!existing&&!l.resourceOverrides?.[resourceKeyV14(h)])setResourceTypeV14(l,h,mode==='none'?'digital':'print');
  if(!existing&&mode!=='none'&&resourceTypeV14(l,h)==='print'&&isPrintVariantV176(v,m)){
   const p=ensurePlan(l,m.id,v.id);p.needed=true;p.mode=mode;p.count=x.copies==='class'?Number(cls(l.classId)?.students)||0:Number(x.copies)||0;p.alreadyPrinted=!!x.reuse;p._v184configured=true;
