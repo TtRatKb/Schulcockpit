@@ -89,7 +89,7 @@ function setup(f){
  (used?'<p>Raster ist nach Beginn der Bewertung gesperrt. Vorhandene Ergebnisse bleiben erhalten.</p>':button('Raster bestätigen & korrigieren','data-rr-action="apply"','primary'))+'</div>':'')+
  (f.rec.template?button('Zur Korrektur','data-rr-action="correct"'):'')+'<details><summary>Private Sicherung wiederherstellen</summary><p>Nur für diese Prüfung; vorhandene Bewertungen werden nicht überschrieben.</p><label class="upload-button">Privates Raster-Backup auswählen<input data-rr-restore type="file" accept=".json"></label></details></section>';
 }
-function gradeSelect(f,g,b){return '<select aria-label="Teilnote '+e(g.title)+'" data-rr-grade="'+e(g.id)+'"><option value="">–</option>'+['1','2','3','4','5','6'].map(n=>'<option '+(b.grades[g.id]===n?'selected':'')+'>'+n+'</option>').join('')+'</select>';}
+function gradeSelect(f,g,b){const proposed=C.gradeSuggestions(f.rec.template,b).sections[g.id];return (proposed?'<small title="G = 1 · M = 3,5 · S = 6; Kriterien gleich gewichtet">Vorschlag: '+e(proposed)+'</small> ':'')+ '<select aria-label="Teilnote '+e(g.title)+'" data-rr-grade="'+e(g.id)+'"><option value="">–</option>'+['1','2','3','4','5','6'].map(n=>'<option '+(b.grades[g.id]===n?'selected':'')+'>'+n+'</option>').join('')+'</select>';}
 function row(f,c,b){
  const v=b.values[c.id],selected=f.cid===c.id,mark=b.notes[c.id]?' · ✎':'';
  let controls='';
@@ -119,10 +119,11 @@ function correct(f){
  if(!f.roster.length)return '<p>Bitte zuerst die lokale Klassenliste des Fachkurses anlegen.</p>'+button('Zur Klassenverwaltung','data-rr-action="rosters"');
  const s=active(f)||f.roster[0],b=value(f,s.id),p=studentProgress(f,s),index=f.roster.indexOf(s),done=f.roster.filter(x=>studentProgress(f,x).complete).length;
  const pages=C.pages(f.rec.template,window.innerWidth,window.innerHeight);f.page=Math.max(0,Math.min(f.page,pages.length-1));
+ const proposed=C.gradeSuggestions(f.rec.template,b);
  return '<div class="rr-student"><button type="button" data-rr-action="prev" '+(index===0?'disabled':'')+'>←</button><select data-rr-student aria-label="Kind">'+f.roster.map(x=>'<option value="'+e(x.id)+'" '+(x.id===s.id?'selected':'')+'>'+e(x.name)+' · '+statusLabel(f,x)+'</option>').join('')+'</select><button type="button" data-rr-action="next" '+(index===f.roster.length-1?'disabled':'')+'>→</button><span>'+p.n+'/'+p.total+' Kriterien · '+done+'/'+f.roster.length+' fertig</span><select data-rr-part aria-label="Abgabestatus">'+[['present','Abgegeben'],['missing','Nicht abgegeben'],['excluded','Nicht gewertet']].map(([k,l])=>'<option value="'+k+'" '+(b.status===k?'selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
  (b.status!=='present'?'<div class="rr-inactive">Nicht in die Bewertung einbezogen. Bereits vorhandene Eingaben bleiben erhalten.</div>':
  '<div class="rr-matrix" style="--rr-columns:'+pages[f.page].length+'">'+pages[f.page].map(ch=>group(f,ch,b)).join('')+'</div>'+ (pages.length>1?'<div class="rr-paging">'+button('← Bereich','data-rr-action="pagePrev" '+(f.page===0?'disabled':''))+'<span>Ansicht '+(f.page+1)+' / '+pages.length+'</span>'+button('Bereich →','data-rr-action="pageNext" '+(f.page===pages.length-1?'disabled':''))+'</div>':'')+notePanel(f,b))+
- '<footer class="rr-bottom">'+(b.status==='present'&&f.rec.template.resultMode==='weighted-grade'?'<span>Gewichteter Wert: <strong>'+(C.weighted(f.rec.template,b)?.toFixed(2).replace('.',',')??'–')+'</strong></span><label>Gesamtnote <select data-rr-final><option value="">–</option>'+['1','2','3','4','5','6'].map(n=>'<option '+(b.finalGrade===n?'selected':'')+'>'+n+'</option>').join('')+'</select></label>':'')+
+ '<footer class="rr-bottom">'+(b.status==='present'&&f.rec.template.resultMode==='weighted-grade'?'<span title="Vorhandene Teilnoten, sonst berechnete Vorschläge">Gewichteter Wert: <strong>'+(proposed.weighted?.toFixed(2).replace('.',',')??'–')+'</strong></span><label>Gesamtnote '+(proposed.finalGrade?'<small>Vorschlag: '+e(proposed.finalGrade)+'</small> ':'')+'<select data-rr-final><option value="">–</option>'+['1','2','3','4','5','6'].map(n=>'<option '+(b.finalGrade===n?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+(proposed.canApply?button('Vorschläge übernehmen','data-rr-action="applyGrades" title="G = 1 · M = 3,5 · S = 6; bestehende Noten bleiben erhalten"'):''):'')+
  '<span class="rr-spacer"></span>'+button('Rückgabe','data-rr-action="return"')+button('Fertig & weiter →','data-rr-action="finish" '+((p.complete||b.status!=='present')?'':'disabled'),'primary')+'</footer>';
 }
 function returns(f){
@@ -172,6 +173,7 @@ async function action(f,a,el){
  if(a==='setup'||a==='correct'||a==='return'){if(a==='return'&&!f.rec.template)return;if(!await flush(f))return;f.mode=a;paint(f);return;}
  if(a==='close'||a==='rosters'){if(!await flush(f))return;flow=null;view=a==='close'?'evaluations':'rosters';render();return;}
  if(a==='retry'){await flush(f);paint(f);return;}
+ if(a==='applyGrades'){update(f,b=>C.applySuggestions(f.rec.template,b));return;}
  if(a==='backup'){if(!confirm('Private Sicherung enthält Leistungsdaten. Nicht in ChatGPT hochladen.'))return;if(!await flush(f))return;download('SENSIBEL_Ersatzleistung_'+v200SafeName(f.a.title)+'.json',new Blob([JSON.stringify({schema:'schulcockpit.private-replacement.backup.v1',assessmentId:f.id,classId:f.a.classId,data:f.rec},null,2)],{type:'application/json'}));return;}
  if(a==='prev'||a==='next'||a==='finish'){if(a==='finish'&&value(f,f.sid).status==='present'&&!studentProgress(f,active(f)).complete)return;if(!await flush(f))return;navigate(f,a==='prev'?-1:1);return;}
  if(a==='pagePrev'||a==='pageNext'){f.page+=a==='pagePrev'?-1:1;const pages=C.pages(f.rec.template,window.innerWidth,window.innerHeight);f.cid=pages[f.page]?.[0]?.criteria[0]?.id||f.cid;f.showAll=false;paint(f);return;}
