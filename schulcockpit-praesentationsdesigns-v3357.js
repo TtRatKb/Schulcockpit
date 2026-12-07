@@ -196,10 +196,10 @@ if(typeof document!=='undefined'){
  });
 }
 
-function installVersion(){
+function installVersion(version='0.33.57'){
  const previous=render;
- render=function(){previous();const mark=document.querySelector('.brand small');if(mark)mark.textContent=state.settings.schoolYear+' · V0.33.57';};
- const mark=document.querySelector('.brand small');if(mark)mark.textContent=state.settings.schoolYear+' · V0.33.57';
+ render=function(){previous();const mark=document.querySelector('.brand small');if(mark)mark.textContent=state.settings.schoolYear+' · V'+version;};
+ const mark=document.querySelector('.brand small');if(mark)mark.textContent=state.settings.schoolYear+' · V'+version;
 }
 const api={installVersion,KEY,LEGACY,PREFIX,SEASONS,seasonForDate,normalize,choose,signatures,checkManifest,validateFile,choice,masterRecord,summary,settingsHtml};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SC_PPT_DESIGNS_V3357=api;
