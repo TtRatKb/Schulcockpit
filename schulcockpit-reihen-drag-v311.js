@@ -1,6 +1,6 @@
 /* Schulcockpit V0.31.1 – drag individual hours, review, then commit once.
  * Planned lessons retain identity and every linked material, note, PPT and print flag.
- * Only held hours are immovable; the old date-based scheduler is NOT used here.
+ * Past, held, cancelled and fixed non-regular appointments are immovable.
  */
 (function(){
 'use strict';
@@ -20,10 +20,15 @@ function linked(q,u){
   return v182IsHeld(l)||v182IsCanceled(l)||!blank(l);
  });
 }
-function heldIds(q){return (q.plan||[]).filter(u=>linked(q,u).some(v182IsHeld)).map(u=>u.id);}
+function historical(l){return v182IsHeld(l)||v182IsCanceled(l)||l.status==='cancelled'||!!l.actualV270?.savedAt||!!l.heldAtV182||!!l.reflectionV182?.completedAt;}
+function protectedRow(u,ls,slots,today){
+ return !!(u.plannedDate&&u.plannedDate<today||ls.some(l=>historical(l)||l.date&&l.date<today)||
+  u.plannedDate&&!slots.some(s=>s.date===u.plannedDate&&(!u.plannedSlotV272||Number(s.slot)===Number(u.plannedSlotV272))));
+}
+function heldIds(q){const slots=v190CourseSlots(q.classId,v190SeqYear(q)),today=iso(new Date());return (q.plan||[]).filter(u=>protectedRow(u,linked(q,u),slots,today)).map(u=>u.id);}
 function fingerprint(q){
  return JSON.stringify({
-  plan:(q.plan||[]).map(u=>[u.id,u.plannedDate,u.plannedSlotV272,u.skippedThisYearV201]),
+  today:iso(new Date()),protectedIds:heldIds(q),plan:(q.plan||[]).map(u=>[u.id,u.plannedDate,u.plannedSlotV272,u.skippedThisYearV201]),
   lessons:(state.lessons||[]).filter(l=>l.classId===q.classId&&
    (q.plan||[]).some(u=>u.id===l.planReference?.unitId))
    .map(l=>[l.id,l.date,lessonSlot(l),l.timetableId,l.status,
@@ -33,7 +38,7 @@ function fingerprint(q){
  });
 }
 function unitRows(q){
- const courseSlots=v190CourseSlots(q.classId,v190SeqYear(q)),chosen=new Set();
+ const courseSlots=v190CourseSlots(q.classId,v190SeqYear(q)),chosen=new Set(),today=iso(new Date());
  return (q.plan||[]).map(u=>{
   const ls=linked(q,u),held=ls.find(v182IsHeld),
    matching=ls.find(l=>l.date===u.plannedDate)||null;
@@ -61,7 +66,7 @@ function unitRows(q){
     '. Bitte ihre Stundenblöcke zuerst eindeutig zuordnen.');
    chosen.add(key);
   }
-  return {id:u.id,title:u.title||'',held:!!held,skipped:v201UnitSkipped(u),
+  return {id:u.id,title:u.title||'',held:protectedRow(u,ls,courseSlots,today),skipped:v201UnitSkipped(u),
    date,slot,period,timetableId};
  });
 }
@@ -79,8 +84,8 @@ function toolbar(){
  const current=qForModal(),dirty=!!(current&&draft?.qid===current.id&&
   draft.signature===fingerprint(current)&&draft.order.some((id,i)=>id!==current.plan?.[i]?.id));
  return '<div class="v311-toolbar"><p>Stunden an <strong>⋮⋮</strong> greifen und an die gewünschte Stelle ziehen. '+
-  'Nur tatsächlich <strong>gehaltene Stunden</strong> sind fest. Geplante Stunden, '+
-  'auch vorbereitete und vergangene ohne „Gehalten“, dürfen verschoben werden. '+
+  '<strong>Vergangene, gehaltene und feste Prüfungstermine</strong> sind geschützt. '+
+  'Zukünftige Stunden, auch bereits vorbereitete, dürfen verschoben werden. '+
   '<span>Änderungen werden erst mit „Reihenfolge speichern“ wirksam.</span></p>'+
   '<div class="v311-buttons"><button class="primary" data-v311-save '+(dirty?'':'disabled')+'>Reihenfolge speichern ✓</button>'+
   '<button class="secondary" data-v311-cancel '+(dirty?'':'hidden')+'>Verwerfen</button></div>'+
@@ -89,7 +94,7 @@ function toolbar(){
 }
 function handle(q,u){
  const fixed=heldIds(q).includes(u.id);
- return fixed?'<span class="v311-held" title="Bereits gehalten – fester Termin" aria-label="Bereits gehalten">🔒</span>':
+ return fixed?'<span class="v311-held" title="Geschützter Termin" aria-label="Geschützter Termin">🔒</span>':
   '<span role="button" tabindex="0" draggable="true" class="v311-handle" '+
   'data-v311-handle="'+esc(u.id)+'" title="Ziehen zum Verschieben · Tastatur: Alt + Pfeiltaste" '+
   'aria-label="Stunde '+esc(u.title)+' verschieben">⋮⋮</span>';
@@ -109,7 +114,7 @@ function summaryRow(q,u,i){
  return html;
 }
 function editorRow(q,u,i){
- const fixed=linked(q,u).some(v182IsHeld),skipped=v201UnitSkipped(u);
+ const fixed=heldIds(q).includes(u.id),skipped=v201UnitSkipped(u);
  const actions='<button class="text-button" data-v201-unit-before="'+esc(q.id+'|'+u.id)+'">+ davor</button>'+
   '<button class="secondary" data-v182-unit-edit="'+esc(q.id+'|'+u.id)+'">Bearbeiten</button>'+
   '<button class="'+(skipped?'secondary':'text-button')+'" data-v201-unit-skip="'+
@@ -120,7 +125,7 @@ function editorRow(q,u,i){
   (fixed?' v311-is-held':'')+'" data-v311-row="'+esc(u.id)+'">'+handle(q,u)+
   '<span data-v311-date>'+esc(skipped?'—':u.plannedDate?fmtDate(u.plannedDate):'Datum offen')+'</span>'+
   '<strong>'+esc(u.title)+'</strong>'+
-  '<small data-v311-pos>'+(fixed?'🔒 Gehalten · ':'')+'Position '+(i+1)+'</small>'+
+  '<small data-v311-pos>'+(fixed?'🔒 Geschützt · ':'')+'Position '+(i+1)+'</small>'+
   '<div class="v201-plan-row-actions v311-editor-actions">'+actions+'</div></div>';
 }
 const oldPanel=sequencePanel;
@@ -141,7 +146,7 @@ sequencePanel=function(q){
  const editing='<section class="detail-section v182-plan-edit v201-plan-edit v311-section">'+
   '<div class="section-head"><div><h3>Einzelstunden im Sollplan sortieren</h3>'+
   '<p class="microcopy">Ganze Stunden inklusive Material und Vorbereitung bewegen sich gemeinsam. '+
-  'Gehaltene Stunden bleiben unverändert.</p></div>'+
+  'Vergangene und gehaltene Stunden bleiben unverändert.</p></div>'+
   '<button class="primary" data-v182-unit-new="'+esc(q.id)+'">+ Stunde ergänzen</button></div>'+
   toolbar()+'<div class="v182-plan-edit-list v201-plan-edit-list v311-list" data-v311-list="editor">'+
   rows.map((u,i)=>editorRow(q,u,i)).join('')+'</div></section>';
@@ -167,7 +172,7 @@ function updateDom(q){
    if(dateNode)dateNode.textContent=label+
     (list.dataset.v311List==='summary'&&u?.hours?' · '+u.hours+' Std.':'');
    const pos=el.querySelector('[data-v311-pos]');
-   if(pos)pos.textContent=(list.dataset.v311List==='summary'?'':item.held?'🔒 Gehalten · ':'Position ')+
+   if(pos)pos.textContent=(list.dataset.v311List==='summary'?'':item.held?'🔒 Geschützt · ':'Position ')+
     (p.rows.indexOf(item)+1);
    el.classList.toggle('v311-updated',p.changes.some(x=>x.id===item.id));
   }
@@ -214,11 +219,12 @@ async function persist(q){
  for(const u of q.plan){
   const target=placed.get(u.id);
   if(!target)throw Error('Geplante Stunden-ID fehlt.');
+  if(target.held)continue;
   if(u.plannedDate&&!v201UnitSkipped(u)&&!target.date)
    throw Error('Sicherheitsstopp: „'+u.title+'“ würde ihren Termin verlieren.');
   for(const l of linked(q,u)){
-   if(v182IsHeld(l)){
-    if(l.date!==target.date)throw Error('Gehaltener Termin würde verändert: '+l.date);
+   if(historical(l)||l.date&&l.date<iso(new Date())){
+    if(l.date!==target.date)throw Error('Geschützter Termin würde verändert: '+l.date);
     continue;
    }
    if(v182IsCanceled(l))continue; // preserve the cancelled historical card
@@ -261,7 +267,7 @@ async function persist(q){
   q.plan.splice(0,q.plan.length,...draft.order.map(id=>byId.get(id)));
   for(const x of p.rows){
    const u=byId.get(x.id);
-   // Never edit a held lesson; this records only the Soll plan's assignment.
+   if(x.held)continue; // Do not change any field of a protected historical/fixed unit.
    u.plannedDate=x.date;
    if(x.date&&x.slot!==null)u.plannedSlotV272=x.slot;
    else delete u.plannedSlotV272;
