@@ -859,19 +859,20 @@ try{
    const archived=state.lessons.find(x=>x.id==='smoke-historic-mult');
    return {view,rows,monday:l?.title,manual:!!l?.manualPinnedV272,
     planUnit:l?.planReference?.unitId,
+    continuation:q.plan.find(u=>u.id===l?.planReference?.unitId)?.continuationOfV275,
     archivedDate:archived?.date,archivedStatus:archived?.executionV180?.type,
     archivedPrinted:archived?.printPlan?.[0]?.alreadyPrinted,
     activeWeek:state.settings.activeWeekStart,
     assistantLesson:wizardV14?.lessonId};
  })()`);
- if(manualApply.rows.mult1!==manualTargetDate||
+ if(manualApply.rows.mult1!=='2026-10-05'||
     !manualApply.rows['placeholder-exam']||!manualApply.rows.mult2||
-    manualApply.planUnit!=='mult1'||!manualApply.manual||
+    manualApply.planUnit==='mult1'||manualApply.continuation!=='mult1'||manualApply.rows[manualApply.planUnit]!==manualTargetDate||!manualApply.manual||
     manualApply.archivedDate!=='2026-10-05'||manualApply.archivedStatus!=='cancelled'||
     !manualApply.archivedPrinted||!manualApply.activeWeek||
     manualApply.view!=='assistant'||!manualApply.assistantLesson)
    throw Error('Manual Monday topic switch failed to preserve history or open slide preparation: '+JSON.stringify(manualApply));
- console.log('Past multiplication topic shifted to Monday, legacy classwork placeholder advanced, old worksheet record preserved, PPT wizard opened');
+ console.log('Past multiplication topic copied to Monday, original Soll and Ist retained, legacy classwork placeholder advanced, PPT wizard opened');
 
 
  // Regression: "already held or prepared" MUST NOT prevent repeating or
