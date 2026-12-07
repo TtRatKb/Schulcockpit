@@ -1,28 +1,47 @@
-/* V0.33.47 – explicit late material linking; never reimport the sequence. */
+/* V0.33.59 – late material linking uses the selected file and permits a confirmed file-specific print classification correction. */
 (function(){
 'use strict';
 let target=null,busy=false;
 const key=h=>v184NormName(h);
 const local=v=>!!v&&!v._v183obsolete&&hasStoredFile(v);
-const readyVariant=m=>[...(m?.variants||[])].filter(local).sort((a,b)=>Number(b.id===m.primaryVariantIdV183)-Number(a.id===m.primaryVariantIdV183)||Number(b.type==='standard')-Number(a.type==='standard')||Number(a.type==='solution')-Number(b.type==='solution'))[0];
+const readyVariants=m=>[...(m?.variants||[])].filter(local).sort((a,b)=>Number(b.id===m.primaryVariantIdV183)-Number(a.id===m.primaryVariantIdV183)||Number(b.type==='standard')-Number(a.type==='standard')||Number(a.type==='solution')-Number(b.type==='solution'));
+const originalPrintCheck=isPrintVariantV176;
+isPrintVariantV176=function(v,m){
+ // A confirmed correction belongs to this file, not to the material group or
+ // its other variants. Solutions retain their existing special protection.
+ return v?.type!=='solution'&&(v?.printClassificationV3359==='print'||originalPrintCheck(v,m));
+};
+function selectedVariant(m,opt){
+ if(!m||!opt)return null;
+ const matches=readyVariants(m).filter(v=>opt.variantId?v.id===opt.variantId:v.fileName===opt.fileName);
+ return matches.length===1&&(!opt.fileName||matches[0].fileName===opt.fileName)?matches[0]:null;
+}
+function confirmPrint(v,m,mode,ask){
+ if(mode==='none'||isPrintVariantV176(v,m))return true;
+ if(v.type==='solution')throw Error('Die ausgewählte Datei „'+v.fileName+'“ ist als Lösungsfassung gekennzeichnet. Bitte prüfe die Dateiauswahl oder korrigiere die Fassung im Materialeditor; Lösungen werden nicht automatisch als Klassensatz freigegeben.');
+ if(!ask('„'+v.fileName+'“ ist bisher als digitales oder Lehrkraftmaterial eingestuft.\n\nDiese konkrete Datei trotzdem als Druckmaterial freigeben und mit dem gewählten Kopiermodus verknüpfen? Andere Fassungen und vorhandene Kopieraufträge bleiben unverändert.'))return false;
+ v.printClassificationV3359='print';
+ return true;
+}
 function candidates(q){
  const course=cls(q.classId),out=[],seen=new Set();
  for(const e of v184CurrentCourseCatalog(q.classId)){
   if(e.hubV238?.isPreferred===false&&!e.hubV238?.promoted)continue;
   const m=state.materials.find(x=>x.catalogId===e.catalogId);
-  if(!catalogAvailableV17(e)&&!readyVariant(m))continue;
-  out.push({id:'c:'+e.catalogId,label:e.fileName,names:[e.fileName,m?.title,readyVariant(m)?.fileName].filter(Boolean),scope:'course'});
+  const v=selectedVariant(m,{fileName:e.fileName});
+  if(!catalogAvailableV17(e)&&!v)continue;
+  out.push({id:'c:'+e.catalogId,label:e.fileName,fileName:e.fileName,names:[e.fileName].filter(Boolean),scope:'course'});
   if(m)seen.add(m.id);
  }
  for(const m of state.materials||[]){
   if(seen.has(m.id)||m.catalogId||m.hubV237?.status==='excluded')continue;
-  const v=readyVariant(m);if(!v)continue;
+  const variants=readyVariants(m);if(!variants.length)continue;
   const h=m.hubV237||{},assign=m.assignments||[];
   const scoped=assign.some(a=>a.classId===q.classId)||h.courseId===q.classId||
    (!h.courseId&&h.subject===(v202SubjectKey(course)==='mathematik'?'Mathematik':'Religion')&&Number(h.grade)===v202Grade(course));
   const unassigned=!assign.length&&!h.courseId&&!h.subject&&!h.grade;
   if(!scoped&&!unassigned)continue;
-  out.push({id:'m:'+m.id,label:v.fileName||m.title,names:[m.title,v.fileName].filter(Boolean),scope:scoped?'course':'unassigned'});
+  for(const v of variants)out.push({id:'m:'+m.id+':'+v.id,materialId:m.id,variantId:v.id,fileName:v.fileName,label:v.fileName||m.title,names:[v.fileName,...(variants.length===1?[m.title]:[])].filter(Boolean),scope:scoped?'course':'unassigned'});
  }
  return out.sort((a,b)=>a.label.localeCompare(b.label,'de'));
 }
@@ -73,7 +92,7 @@ function page(){
  (pending.length?pending.map((r,i)=>{
  const prior=linkFor(u,r.title),suggest=exact(r.title,opts),ranked=opts.filter(c=>c.scope==='course').map(c=>({...c,score:Math.max(...c.names.map(n=>similarityV16(r.title,n)))})).sort((a,b)=>b.score-a.score||a.label.localeCompare(b.label));
  const ordered=[...ranked,...opts.filter(c=>c.scope==='unassigned')];
- const current=prior&&opts.find(c=>c.id==='c:'+prior.catalogId||c.id==='m:'+prior.materialId);const selected=current?.id||suggest||'';
+ const current=prior&&opts.find(c=>(c.id==='c:'+prior.catalogId&&c.fileName===variant(prior.materialId,prior.variantId)?.fileName)||(c.materialId===prior.materialId&&c.variantId===prior.variantId));const selected=current?.id||suggest||'';
  return '<section class="detail-section"><strong>'+esc(r.title)+'</strong><p class="microcopy">'+(linkReady(prior)?'Datei im Reihenplan vorhanden, noch nicht an dieser Karte verknüpft.':'Noch keine lokal verfügbare Datei verbindlich zugeordnet.')+'</p>'+
  '<label>Passende Datei<select data-v3347-file="'+i+'"><option value="">Bitte auswählen …</option>'+
  ordered.map(c=>'<option value="'+esc(c.id)+'" '+(selected===c.id?'selected':'')+'>'+esc((c.id===suggest?'Exakt · ':c.scope==='unassigned'?'Noch keinem Fach zugeordnet · ':'')+c.label)+'</option>').join('')+'</select></label>'+
@@ -112,16 +131,17 @@ async function apply(index,selection,mode){
  if(!r||!opt||!['bw','color','none'].includes(mode))throw Error('Bitte eine passende verfügbare Datei auswählen.');
  const prior=linkFor(u,r.title);
  if(prior&&linkReady(prior)){
-  const same=selection==='m:'+prior.materialId||selection==='c:'+prior.catalogId;
+  const same=(opt.materialId===prior.materialId&&opt.variantId===prior.variantId)||(selection==='c:'+prior.catalogId&&opt.fileName===variant(prior.materialId,prior.variantId)?.fileName);
   if(!same)throw Error('Diese Datei ist bereits in der Reihe verknüpft. Bestehende Zuordnung bitte bewusst im Materialeditor ändern.');
  }
  const snapshot={sequences:structuredClone(state.sequences),lessons:structuredClone(state.lessons),materials:structuredClone(state.materials),catalog:structuredClone(state.materialCatalog||[])};
  const oldKeys=new Set(storedFileKeys);busy=true;
  try{
   const hit=await v184EnsureSelectedMaterial({selected:selection},q.classId,q.id,u.id);
-  const m=hit?.material,v=readyVariant(m);
-  if(!m||!v)throw Error('Die gewählte Originaldatei ist nicht lokal verfügbar.');
-  if(mode!=='none'&&!isPrintVariantV176(v,m))throw Error('Diese Datei ist als digitales oder Lehrkraftmaterial klassifiziert. Bitte „keine Kopien“ wählen.');
+  const m=hit?.material,v=selectedVariant(m,opt);
+  if(!m||!v)throw Error('Die ausgewählte Datei „'+opt.label+'“ ist nicht eindeutig lokal verfügbar. Es wird keine andere Fassung ersatzweise verknüpft.');
+  if(prior&&linkReady(prior)&&(prior.materialId!==m.id||prior.variantId!==v.id))throw Error('Die bereits verknüpfte Fassung stimmt nicht mit der ausgewählten Datei überein.');
+  if(!confirmPrint(v,m,mode,message=>window.confirm(message)))throw Error('Druckfreigabe abgebrochen. Keine Änderung gespeichert.');
   const x={materialId:m.id,variantId:v.id,catalogId:m.catalogId||hit.catalogId||'',canonical:v.fileName||m.title,displayTitle:r.title,hintV3347:r.title,kind:r.kind||'file',printMode:mode,copies:r.copies??prior?.copies??'class',reuse:r.reuse??prior?.reuse??false};
   const links=u.materialLinksV184||[];
   u.materialLinksV184=links.filter(y=>y!==prior).concat(x);
@@ -161,6 +181,6 @@ const oldWire=wire;wire=function(){oldWire();
  for(const el of document.querySelectorAll('[data-v3347-apply]'))el.addEventListener('click',async()=>{const i=Number(el.dataset.v3347Apply),sel=document.querySelector('[data-v3347-file="'+i+'"]')?.value,mode=document.querySelector('[data-v3347-mode="'+i+'"]')?.value;el.disabled=true;try{await apply(i,sel,mode);}catch(e){alert('Nicht gespeichert: '+(e.message||e));}finally{el.disabled=false;}});
 };
 const oldRender=render;render=function(){oldRender();const b=document.querySelector('.brand small');if(b)b.textContent=state.settings.schoolYear+' · V0.33.47';};
-window.SchulcockpitLateMaterialV3347={entries,exact,status,attach};
+window.SchulcockpitLateMaterialV3347={entries,exact,status,attach,selectedVariant,confirmPrint,candidates};
 render();
 })();
