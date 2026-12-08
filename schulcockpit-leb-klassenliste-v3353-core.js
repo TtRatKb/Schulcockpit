@@ -9,6 +9,7 @@ const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d);
 const yearOk=y=>/^\d{4}\/\d{2}$/.test(y);
 function manual(rec,year,cid,sid){return rec?.[key]?.[year]?.[cid]?.[sid]||[];}
 function validate(rec){
+ validateWorksheets(rec);
  const root=rec?.[key];if(root===undefined)return true;
  if(!root||typeof root!=='object'||Array.isArray(root))throw Error('Ungültige private Kompetenzhistorie.');
  for(const [year,comps] of Object.entries(root)){
@@ -139,6 +140,100 @@ function evidenceRows(rec,evidence,sid,cid,live,exams=[]){
  }
  return out;
 }
-return {statuses,key,manual,validate,rate,coverage,examAnalysis,examRows,evidenceRows,mappingRows,setMapping,targetFor,mappingFor,fingerprint};
+
+const worksheetKey='worksheetEvidenceV3361';
+const safeId=v=>typeof v==='string'&&v.length>0&&v.length<=250&&!['__proto__','prototype','constructor'].includes(v);
+const clean=(v,n)=>{if(typeof v!=='string'||!v.trim()||v.length>n)throw Error('Titel oder Aufgabenbezeichnung fehlt bzw. ist zu lang.');return v.trim();};
+const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const points=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=10000&&Math.abs(v*100-Math.round(v*100))<1e-7;
+function worksheetDate(d,year){
+ if(!validDate(d)||!yearOk(year))return false;
+ const n=new Date(d+'T12:00:00Z');if(!Number.isFinite(n.getTime())||n.toISOString().slice(0,10)!==d)return false;
+ const y=Number(year.slice(0,4));return d>=y+'-08-01'&&d<=(y+1)+'-07-31';
+}
+function worksheetDefinition(input,catalog,year,mode){
+ if(!plain(input)||!['house','ile'].includes(mode)||!worksheetDate(input.date,year)||mode==='ile'&&!ILE?.inSemester(input.date))throw Error('Datum liegt nicht im gewählten Bewertungszeitraum.');
+ const title=clean(input.title,200),hi=input.reachedMinPct,lo=input.partialMinPct;
+ if(!points(hi)||!points(lo)||hi>100||lo>hi||hi===lo)throw Error('Bitte gültige Schwellen für E und TE eingeben (E > TE).');
+ if(!Array.isArray(input.items)||!input.items.length||input.items.length>30)throw Error('Bitte 1–30 Aufgaben/Kriterien anlegen.');
+ const known=new Set(catalog.map(c=>c.id)),items=input.items.map((it,i)=>{
+  if(!plain(it)||!safeId(it.competencyId)||!known.has(it.competencyId))throw Error('Aufgabe '+(i+1)+': Kompetenz nicht im ausgewählten Katalog.');
+  if(!['points','status'].includes(it.mode))throw Error('Aufgabe '+(i+1)+': Bewertungsart fehlt.');
+  if(it.mode==='points'&&(!points(it.max)||it.max<=0))throw Error('Aufgabe '+(i+1)+': positive Maximalpunktzahl erforderlich.');
+  return {id:'A'+(i+1),title:clean(it.title,200),competencyId:it.competencyId,mode:it.mode,max:it.mode==='points'?it.max:null,coverageScope:it.coverageScope==='full'?'full':'partial'};
+ });
+ return {title,date:input.date,schoolYear:year,catalogMode:mode,reachedMinPct:hi,partialMinPct:lo,items};
+}
+function worksheetResult(w,it,value){
+ if(value===null||value===undefined||value==='')return null;
+ if(['absent','not_assessable'].includes(value))return {status:value};
+ if(it.mode==='status'){if(!statuses.includes(value))throw Error('Ungültiger Kompetenzstatus.');return {status:value};}
+ if(!points(value)||value>it.max)throw Error('Punkte müssen zwischen 0 und '+it.max+' liegen (maximal zwei Nachkommastellen).');
+ const pct=value/it.max*100;return {status:pct+1e-9>=w.reachedMinPct?'E':pct+1e-9>=w.partialMinPct?'TE':'NNE',pct};
+}
+function validateWorksheets(rec){
+ const list=rec?.[worksheetKey];if(list===undefined)return true;
+ if(!Array.isArray(list)||list.length>2000)throw Error('Ungültige Arbeitsblatt-Nachweise.');
+ const ids=new Set();
+ for(const w of list){
+  if(!plain(w)||!safeId(w.id)||ids.has(w.id)||!plain(w.results))throw Error('Ungültiger Arbeitsblatt-Nachweis.');
+  ids.add(w.id);
+  const def=worksheetDefinition(w,w.items?.map(it=>({id:it.competencyId}))||[],w.schoolYear,w.catalogMode);
+  if(w.items.some((it,i)=>it.id!==def.items[i].id))throw Error('Ungültige Aufgaben-ID.');
+  for(const [sid,row] of Object.entries(w.results)){
+   if(!safeId(sid)||!plain(row))throw Error('Ungültiger Schülerbezug.');
+   for(const [aid,v] of Object.entries(row)){
+    const it=w.items.find(x=>x.id===aid);if(!it||!worksheetResult(w,it,v))throw Error('Ungültiges Aufgaben-Ergebnis.');
+   }
+  }
+ }
+ return true;
+}
+function worksheets(rec,year,mode){return (rec?.[worksheetKey]||[]).filter(w=>w.schoolYear===year&&w.catalogMode===mode);}
+function addWorksheet(rec,def,id){
+ if(!rec?.activated||!safeId(id))throw Error('Private Kompetenzbewertung nicht freigegeben.');
+ const list=rec[worksheetKey]||=[];
+ if(list.some(w=>w.id===id))throw Error('Nachweis-ID bereits vorhanden.');
+ list.push({...def,id,results:{}});validateWorksheets(rec);return rec;
+}
+function saveWorksheetResults(rec,id,changes,roster){
+ if(!rec?.activated)throw Error('Private Kompetenzbewertung nicht freigegeben.');
+ const w=(rec[worksheetKey]||[]).find(x=>x.id===id);if(!w)throw Error('Nachweis nicht mehr vorhanden.');
+ const known=new Set(roster.map(s=>s.id)),seen=new Set();
+ for(const c of changes){
+  const it=w.items.find(it=>it.id===c.itemId),k=JSON.stringify([c.studentId,c.itemId]);
+  if(!it||!safeId(c.studentId)||!known.has(c.studentId)||seen.has(k))throw Error('Aufgabe oder Kind nicht eindeutig.');
+  seen.add(k);
+  if((w.results[c.studentId]?.[it.id]??null)!==c.before)throw Error('Ergebnis wurde zwischenzeitlich geändert. Bitte neu laden.');
+  worksheetResult(w,it,c.value);
+ }
+ for(const c of changes){
+  if(c.value===null){if(w.results[c.studentId]){delete w.results[c.studentId][c.itemId];if(!Object.keys(w.results[c.studentId]).length)delete w.results[c.studentId];}}
+  else (w.results[c.studentId]||={})[c.itemId]=c.value;
+ }
+ validateWorksheets(rec);return rec;
+}
+function worksheetRows(rec,year,mode,sid,cid){
+ const out=[];
+ for(const w of worksheets(rec,year,mode))for(const it of w.items){
+  if(it.competencyId!==cid)continue;
+  const value=w.results[sid]?.[it.id],r=worksheetResult(w,it,value);
+  if(!r)continue;
+  out.push({...r,date:w.date,title:w.title,task:it.title,scope:it.coverageScope==='full'?'gesamte Kompetenz':'Teilfähigkeit',value,max:it.max,worksheetId:w.id});
+ }
+ return out;
+}
+function worksheetImport(raw,catalog,year,mode){
+ const m=String(raw||'').match(/<SCHULCOCKPIT_WORKSHEET_EVIDENCE>\s*([\s\S]*?)\s*<\/SCHULCOCKPIT_WORKSHEET_EVIDENCE>/i);
+ if(!m)throw Error('Datenblock SCHULCOCKPIT_WORKSHEET_EVIDENCE fehlt.');
+ let x;try{x=JSON.parse(m[1]);}catch{throw Error('Ungültiges JSON im Datenblock.');}
+ if(x.schema!=='schulcockpit.worksheet-evidence.v1')throw Error('Falsches Nachweisformat.');
+ return worksheetDefinition(x,catalog,year,mode);
+}
+function worksheetPrompt(catalog,year,mode,date){
+ return 'Erstelle aus dem Arbeitsblatt bzw. meiner Beschreibung einen einzelnen Kompetenznachweis für Schulcockpit. Warte auf das Material. Keine Schülernamen, Schülerdaten, Bewertungen oder erfundenen Ergebnisse. Ordne jede beurteilbare Aufgabe einer passenden vorhandenen Kompetenz-ID zu; mehrere Aufgaben dürfen dieselbe Kompetenz belegen. Nur tatsächlich geprüfte Kompetenzen, standardmäßig Teilfähigkeit. Wenn Punkte auf dem Blatt stehen, übernimm sie; sonst schlage nachvollziehbare Maximalpunkte vor oder nutze mode status für direkte E/TE/NNE-Bewertung. Frag bei wesentlichen Unklarheiten nach. Schwellen sind Vorschläge, ich bestätige sie im Schulcockpit.\nBewertungszeitraum: '+year+' · '+mode+' · Datum '+date+' (bei anderem Datum ausdrücklich anpassen).\nAntworte mit genau einem Datenblock <SCHULCOCKPIT_WORKSHEET_EVIDENCE> und </SCHULCOCKPIT_WORKSHEET_EVIDENCE>, gültiges JSON, diese Struktur: '+JSON.stringify({schema:'schulcockpit.worksheet-evidence.v1',title:'Arbeitsblatt – Titel',date,reachedMinPct:70,partialMinPct:50,items:[{title:'Aufgabe 1',competencyId:'ID aus Katalog',mode:'points',max:5,coverageScope:'partial'},{title:'Beobachtung',competencyId:'ID aus Katalog',mode:'status',max:null,coverageScope:'partial'}]},null,2)+'\nVerbindlicher Katalog:\n'+JSON.stringify(catalog.map(c=>({id:c.id,text:c.text})),null,2);
+}
+
+return {statuses,key,manual,validate,rate,coverage,examAnalysis,examRows,evidenceRows,mappingRows,setMapping,targetFor,mappingFor,fingerprint,worksheetKey,worksheetDefinition,worksheetResult,validateWorksheets,worksheets,addWorksheet,saveWorksheetResults,worksheetRows,worksheetImport,worksheetPrompt};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_LEB_ROSTER_V3353;

@@ -63,3 +63,38 @@ assert.equal(JSON.stringify(ie.evaluationV200.analysis),orig);assert.equal(JSON.
 assert.equal(ILE.exact(ileCat[1].text,ileCat),ileId);
 assert.equal(ILE.inSemester('2027-02-01'),false);
 console.log('V0.33.55 ILE catalogue scope, private statuses, separate mapping and preserved house curriculum: OK');
+
+/* V0.33.61 — independent worksheets in the existing private LEB record. */
+{
+ const wrec=L.blank('c');wrec.activated=true;
+ const source={schema:'schulcockpit.worksheet-evidence.v1',title:'AB · Bibel',date:'2026-12-08',reachedMinPct:70,partialMinPct:50,items:[{title:'A1',competencyId:ileId,mode:'points',max:10},{title:'A2',competencyId:ileId,mode:'status',coverageScope:'full'}],results:{injected:{A1:10}}};
+ const def=C.worksheetImport('<SCHULCOCKPIT_WORKSHEET_EVIDENCE>'+JSON.stringify(source)+'</SCHULCOCKPIT_WORKSHEET_EVIDENCE>',ileCat,'2026/27','ile');
+ assert.equal(def.results,undefined);assert.equal(def.items[0].coverageScope,'partial');
+ C.addWorksheet(wrec,def,'sheet');const students=[{id:'p1'},{id:'p2'},{id:'p3'}];
+ const changes=[{studentId:'p1',itemId:'A1',before:null,value:0},{studentId:'p1',itemId:'A2',before:null,value:'TE'},{studentId:'p2',itemId:'A1',before:null,value:7},{studentId:'p2',itemId:'A2',before:null,value:'absent'}];
+ C.saveWorksheetResults(wrec,'sheet',changes,students);
+ assert.deepEqual(C.worksheetRows(wrec,'2026/27','ile','p1',ileId).map(r=>[r.status,r.value]),[['NNE',0],['TE','TE']]);
+ assert.equal(C.worksheetRows(wrec,'2026/27','ile','p2',ileId)[0].pct,70);
+ assert.equal(C.worksheetRows(wrec,'2026/27','ile','p2',ileId)[1].status,'absent');
+ assert.equal(C.worksheetRows(wrec,'2026/27','ile','p3',ileId).length,0);
+ assert.equal(C.worksheetRows(wrec,'2026/27','house','p1',ileId).length,0);
+ assert.equal(C.worksheetRows(wrec,'2027/28','ile','p1',ileId).length,0);
+ assert.equal(C.worksheetResult(def,def.items[0],5).status,'TE');assert.equal(C.worksheetResult(def,def.items[0],6.99).status,'TE');assert.equal(C.worksheetResult(def,def.items[0],null),null);
+ const snapshot=JSON.stringify(wrec);
+ assert.throws(()=>C.saveWorksheetResults(wrec,'sheet',[{studentId:'p1',itemId:'A1',before:0,value:6},{studentId:'p2',itemId:'A1',before:7,value:11}],students));
+ assert.equal(JSON.stringify(wrec),snapshot,'validate entire batch before mutation');
+ assert.throws(()=>C.saveWorksheetResults(wrec,'sheet',[{studentId:'p1',itemId:'A1',before:1,value:8}],students),/zwischenzeitlich/);
+ assert.throws(()=>C.saveWorksheetResults(wrec,'sheet',[{studentId:'unknown',itemId:'A1',before:null,value:8}],students));
+ C.saveWorksheetResults(wrec,'sheet',[{studentId:'p1',itemId:'A1',before:0,value:null}],students);
+ assert.equal(C.worksheetRows(wrec,'2026/27','ile','p1',ileId).length,1);
+ C.rate(wrec,{year:'2026/27',competencyId:ileId,studentId:'p1',status:'NB',date:'2026-12-08',id:'manual',now:'now'});
+ assert.equal(C.manual(wrec,'2026/27',ileId,'p1')[0].status,'NB');assert.equal(C.worksheetRows(wrec,'2026/27','ile','p1',ileId)[0].status,'TE');
+ assert(C.validate(JSON.parse(JSON.stringify(wrec))));L.validate(wrec,[],[]);
+ assert.throws(()=>C.worksheetDefinition({...source,date:'2027-02-01'},ileCat,'2026/27','ile'));
+ assert.throws(()=>C.worksheetDefinition({...source,items:[{...source.items[0],competencyId:'foreign'}]},ileCat,'2026/27','ile'));
+ assert.throws(()=>C.worksheetDefinition({...source,reachedMinPct:null},ileCat,'2026/27','ile'));
+ const invalid=JSON.parse(JSON.stringify(wrec));invalid.worksheetEvidenceV3361[0].results.p1.A2='bogus';assert.throws(()=>C.validate(invalid));
+ const prompt=C.worksheetPrompt(ileCat,'2026/27','ile','2026-12-08');
+ assert(prompt.includes(ileId));assert(prompt.includes('SCHULCOCKPIT_WORKSHEET_EVIDENCE'));assert(!prompt.includes('"p1"')&&!prompt.includes('"results"'));
+ console.log('V3361 independent worksheet evidence, validated import, raw points, zero/open, absence, private record and manual grade preservation OK');
+}
