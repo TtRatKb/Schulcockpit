@@ -39,10 +39,25 @@ function enrich(raw,normalized){
  }
  return out;
 }
-function inspect(pkg){
+function inspect(pkg,course){
+ const grade=Number(course?.grade)||Number(String(course?.name||'').match(/(?:^|\D)(1[0-3]|[5-9])(?=[a-zA-Z]?\b|\D|$)/)?.[1])||0;
+ const explicitTop=course?.explicitTop===true;
  const phases=pkg?.phases||[],slides=pkg?.slides||[],issues=[];
  const work=phases.filter(x=>/erarbeitung|übung/i.test(x.phase||''));
  const workSlides=slides.filter(s=>/arbeitsauftrag/i.test(s.type||''));
+ const isWork=s=>/arbeitsauftrag/i.test(s?.type||'');
+ const bonus=/schon\s+fertig|zusatzaufgabe|freiwillig|vertiefungsaufgabe/i;
+ if(slides.some((s,i)=>i>0&&isWork(s)&&isWork(slides[i-1])))
+  issues.push('Zwei Arbeitsauftragsfolien direkt nacheinander: gleichzeitig gültige Aufträge auf EINER einfrierbaren Whiteboard-Folie bündeln.');
+ for(const s of workSlides){
+  const steps=Array.isArray(s.steps)?s.steps:[], content=Array.isArray(s.content)?s.content:[];
+  if(/schritte/i.test(s.type||'')&&steps.length&& (steps.length!==4||!bonus.test(steps[3]||'')))
+   issues.push('Vierteilige Arbeitsauftragsfolie: das vierte Feld muss die sichtbare Schon-fertig-Zusatzaufgabe enthalten; bei weniger Pflichtschritten das einfache Layout nutzen.');
+  else if(!/schritte/i.test(s.type||'')&&content.length&&!bonus.test(content.join(' ')))
+   issues.push('Arbeitsauftrag ohne sichtbare Schon-fertig-Zusatzaufgabe für schnelle Lernende.');
+ }
+ if(grade>=8&&!explicitTop&&slides.some(s=>/top.?flop|top oder flop/i.test(s.type||'')))
+  issues.push('Top oder Flop ist ab Jahrgang 8 bei automatischer Methodenwahl nicht vorgesehen. Bitte Einstieg prüfen.');
  if(work.length>2)issues.push('Mehr als zwei Erarbeitungs-/Übungsphasen. Prüfe, ob ein zusammenhängender Arbeitsblock sinnvoller ist.');
  if(workSlides.length>Math.max(1,work.length))
   issues.push('Mehr Aufgabenfolien als Erarbeitungsphasen. Für gleichzeitig benötigte Arbeitsaufträge genügt eine Folie pro Phase.');

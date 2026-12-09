@@ -28,4 +28,12 @@ assert.match(ready.slides[0].notes,/BILDVORSCHLAG/);
 assert.equal(core.inspect({phases:[{phase:'Einstieg'},{phase:'Erarbeitung'},{phase:'Sicherung'}],
  slides:[{type:'arbeitsauftrag'},{type:'sicherung'}]}).length,0);
 assert(!JSON.stringify(pkg).includes('data:image'),'no remote image bytes faked');
+assert(core.inspect({slides:[{type:'arbeitsauftrag',content:['Seite 1']},{type:'arbeitsauftrag',content:['Seite 2']}]})
+ .some(s=>/direkt nacheinander/.test(s)));
+assert(core.inspect({slides:[{type:'arbeitsauftrag_schritte',steps:['a','b','c','d']}]})
+ .some(s=>/vierte Feld/.test(s)));
+assert(!core.inspect({phases:[{phase:'Erarbeitung'}],slides:[{type:'arbeitsauftrag_schritte',steps:['a','b','c','Schon fertig? Begründe ein weiteres Beispiel.']}]})
+ .some(s=>/Zusatzaufgabe/.test(s)));
+assert(core.inspect({slides:[{type:'topflop'}]},{name:'8a'}).some(s=>/Jahrgang 8/.test(s)));
+assert(!core.inspect({slides:[{type:'topflop'}]},{name:'8a',explicitTop:true}).some(s=>/Jahrgang 8/.test(s)));
 console.log('Lesson-quality: coherent phases warnings and safe image briefs in notes OK');

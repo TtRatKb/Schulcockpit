@@ -4,9 +4,14 @@
 'use strict';
 const core=SC_METHOD_BANK_V298;
 let filters={phase:'all',subject:'all',search:'',showOff:false},editing='',showEditor=false;
-function methods(){return Array.isArray(state.teachingMethodsV298)?state.teachingMethodsV298:core.defaults();}
+function methods(){
+ const saved=state.teachingMethodsV298;
+ if(!Array.isArray(saved))return core.defaults();
+ const ids=new Set(saved.map(m=>m.id));
+ return [...saved,...core.defaults().filter(m=>!ids.has(m.id))];
+}
 function persisted(){
- if(!Array.isArray(state.teachingMethodsV298))state.teachingMethodsV298=core.defaults();
+ state.teachingMethodsV298=methods();
  return state.teachingMethodsV298;
 }
 function info(id){return methods().find(m=>m.id===id);}
@@ -150,7 +155,11 @@ wizardPlanStepV14=function(l){
 };
 const beforePrompt=concretePlanningPromptV12;
 concretePlanningPromptV12=function(l){
- const prompt=beforePrompt(l),c=cls(l.classId),all=methods();
+ let prompt=beforePrompt(l),c=cls(l.classId),all=methods();
+ // The schema example is illustrative, not an ordered slide checklist.
+ prompt=prompt.replace(/^[ \t]*\{"type":"topflop","statement":"\.\.\.","answer":"top","correction":""\},\r?\n/gm,'');
+ prompt=prompt.replace(/^[ \t]*\{"type":"arbeitsauftrag_schritte","steps":\["1\. \.\.\.","2\. \.\.\."\],"socialForm":"EA","time":"20 Min\.","material":"AH \/ Buch \/ Zusatz"\},\r?\n/gm,'');
+ prompt=prompt.replace('inkl. Top/Flop-Fragen, Impulse, Arbeitsaufträge, Sicherungsfolie etc., wo passend','mit dem passenden Einstieg, Arbeitsauftrag und ggf. Sicherungsfolie');
  const recent=core.recent(l,state.lessons||[],all);
  const byPhase=core.recommended(l,c,all,recent);
  const prefs=l.methodPreferencesV298||{};
@@ -161,7 +170,7 @@ concretePlanningPromptV12=function(l){
  'wenn nur ein einheitliches Arbeitsblatt vorliegt oder kein Material für unterschiedliche Teilperspektiven verfügbar ist.\n'+
  core.PHASES.map(([phase,label])=>'### '+label+'\n'+
   (prefs[phase]?'Lehrkraftwunsch: '+(all.find(m=>m.id===prefs[phase])?.title||'keiner')+
-   '. Nur verwenden, wenn die Voraussetzungen erfüllt sind.\n':'')+
+   '. Bei Einstieg ausdrücklich gewählte Methode verbindlich umsetzen; falls tatsächlich unmöglich, Grund und konkrete Alternative offen nennen, nie stillschweigend austauschen. Bei anderen Phasen Voraussetzungen prüfen.\n':'')+
   (byPhase[phase]||[]).map(core.methodPrompt).join('\n')).join('\n')+
  '\nIn den vergangenen Stunden erkannt (nur als Abwechslungshinweis): '+
  (recent.length?Array.from(new Set(recent)).map(id=>all.find(m=>m.id===id)?.title||id).join(', '):'keine sicher erkennbar')+'.\n'+
@@ -173,12 +182,19 @@ concretePlanningPromptV12=function(l){
  'Der Einstieg soll aktivieren, Neugier wecken oder Vorwissen anknüpfen; '+
  'begriffsintensive Diskussionsfragen erst nach Einführung des Begriffs. '+
  'Beispiel: Nicht „Bedeutet Dschihad immer Krieg?“ diskutieren lassen, bevor Dschihad erklärt wurde.\n'+
- 'Gib pro Erarbeitungsphase GENAU EINE zusammenhängende Arbeitsauftrag-Folie aus. '+
+ 'Gib pro Erarbeitungsphase GENAU EINE zusammenhängende Arbeitsauftrag-Folie aus. Die Lehrkraft friert diese Folie am Whiteboard ein und nutzt den Laptop anderweitig: alle gleichzeitig erforderlichen Informationen müssen darauf sichtbar sein. '+
+ 'Ein zusammenhängendes mehrseitiges AB bleibt EIN Auftrag; benenne den vollständigen zu bearbeitenden Seiten-/Aufgabenbereich. Nicht pro Seite oder Aufgabe eine Folie oder künstliche Phase anlegen. Umfangreiche Oberstufenmaterialien dürfen begründet auf mehrere Stunden verteilt werden, je Stunde bleibt der jeweilige Arbeitsblock zusammen. '+
+ 'Nutze so wenige Folien wie didaktisch nötig; keine Folienwechsel im Minutentakt, kein obligatorischer Exit. '+
+ 'Jeder selbstständige Arbeitsblock erhält eine sichtbare, freiwillige, materialnahe Zusatzaufgabe für schnelle Lernende. Beginne mit „Schon fertig?“; sie muss in ca. 5 Minuten sinnvoll begonnen und bei Bedarf 10–20 Minuten vertieft werden können, ohne neues Material, ohne weitere Erklärung oder Partnerabhängigkeit. Keine bloße Mehrarbeit; offener Transfer, eigenes Beispiel mit Begründung oder flexible Vertiefung. '+
+ 'Beim vierteiligen Layout arbeitsauftrag_schritte stehen höchstens drei sinnvolle Pflichtschritte und die Zusatzaufgabe im vierten Feld. Nur bei drei echten Pflichtschritten vier steps ausgeben, ohne eigene Nummerierung. Sonst einfachen arbeitsauftrag mit Pflichtauftrag und separater sichtbarer Schon-fertig-Zeile in content nutzen. Keine Pflichtschritte erfinden, um Platzhalter zu füllen. '+
  'Nie gleichzeitig benötigte Arbeitsanweisungen auf mehrere Folien aufteilen. '+
  'Stehen die Arbeitsaufträge bereits auf dem AB, reicht ein kurzer Verweis. '+
  'Lange Aufträge und Musterlösungen gehören in Arbeitsblätter bzw. Referentennotizen, '+
  'nicht auf drei Aufgabenfolien hintereinander.\n'+
  'Top/Flop ist OPTIONAL und ausschließlich für bereits bekanntes Vorwissen, NICHT Standard-Einstieg. '+
+ (core.grade(c)>=8?'Ab Jahrgang 8 Top/Flop bei automatischer Auswahl NICHT verwenden; nur bei ausdrücklicher Wahl durch die Lehrkraft. ':'')+
+ 'Bei Beginn eines neuen Themas keinen Top/Flop-Rückblick auf das vorige Thema; Einstieg führt direkt in das heutige Lernziel. Prüfe mindestens zwei passende alternative Einstiegsformen, bevor du automatisch wählst. Vermeide die zuletzt häufig verwendeten Formate. '+
+ 'Top/Flop-Aussagen sind diagnostisch: falsche Aussagen bilden plausible typische Fehler oder Fehlvorstellungen ab; richtige Aussagen erfordern Nachdenken. Keine offensichtlichen Wissensfragen, kein Raten, keine künstlichen Tricks und keine Fachbegriffe, die laut tatsächlichem Unterrichtsstand noch nicht eingeführt sind. Jede Aussage ist eindeutig entscheidbar; gib kurze fachlich korrekte Begründung und die aufgedeckte Fehlvorstellung in notes, bei Flop auch correction. Wenn keine guten Aussagen möglich sind, wähle eine andere Methode. '+
  'Wenn du es bewusst nutzt, eher drei bis vier fachlich gute, begründbare Aussagen, '+
  'statt mechanisch zwei. Ein Fehlerdetektiv oder ein offener Impuls kann sinnvoller sein. '+
  'Sicherungsergebnisse nicht vorab sichtbar einblenden, sondern gemeinsam entwickeln.\n'+
@@ -187,7 +203,7 @@ concretePlanningPromptV12=function(l){
  'Liefere keine fachlich ungerechtfertigte Kontroverse.\n'+
  '\n## Bilder und visuelle Impulse – bestehendes PPTX-Format beachten\n'+
  'Wenn ein wirklich passendes Bild, eine Karikatur oder ein Diagramm einen didaktischen Mehrwert bietet, '+
- 'prüfe nach Möglichkeit Quelle, Urheberrecht und Aussagekontext. Nutze „bildimpuls“ mit imageMaterial '+
+ 'recherchiere bei verfügbarem Webzugriff konkret nach geeigneten Originalmedien, nicht bloß Suchideen. Gib Titel/Motiv, Urheber soweit bekannt, erreichbare Originalseite, ggf. direkten Dateilink, nachvollziehbare Rechteangabe, genaue Verwendung und sichtbare Beobachtungsfragen an. Für Videos konkreten Link, Zeitabschnitt, Zugangsvoraussetzungen und Frage angeben; keine Quelle erfinden. Wenn kein Zugriff möglich ist, offen benennen und sofort nutzbare Alternative liefern. Nutze „bildimpuls“ mit imageMaterial '+
  'NUR, wenn ein exakt so benanntes PNG/JPG bereits als aktives Material im lokalen Hub vorhanden ist. '+
  'Ein bloßer Internetlink wird vom Cockpit NICHT automatisch heruntergeladen. '+
  'Fehlt die Datei, darfst du im JSON bei einer Folie type="bildimpuls", imageMaterial="" '+

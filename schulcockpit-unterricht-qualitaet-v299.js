@@ -7,8 +7,9 @@ const oldNormalize=normalizeAiPackage;
 normalizeAiPackage=function(raw){
  return core.enrich(raw,oldNormalize(raw));
 };
-function qualityNotes(pkg){
- const issues=core.inspect(pkg);
+function qualityNotes(pkg,l){
+ const course=l?cls(l.classId):null;
+ const issues=core.inspect(pkg,{...course,explicitTop:l?.methodPreferencesV298?.entry==='built:topflop'});
  const imageCount=(pkg?.slides||[]).filter(s=>String(s.notes||'').includes('[BILDVORSCHLAG')).length;
  if(!issues.length&&!imageCount)return '';
  return '<aside class="v299-quality"><strong>Didaktischer Kurzcheck für deinen Import</strong>'+
@@ -21,12 +22,12 @@ function qualityNotes(pkg){
 const oldWizardImport=wizardImportStepV14;
 wizardImportStepV14=function(l){
  const html=oldWizardImport(l);
- const notes=wizardV14?.parsed?qualityNotes(wizardV14.parsed):'';
+ const notes=wizardV14?.parsed?qualityNotes(wizardV14.parsed,l):'';
  return notes?html.replace('<div class="wizard-footer-v14">',notes+'<div class="wizard-footer-v14">'):html;
 };
 const oldAiImport=aiImportPanel;
 aiImportPanel=function(l,pkg,raw){
- const html=oldAiImport(l,pkg,raw),notes=qualityNotes(pkg);
+ const html=oldAiImport(l,pkg,raw),notes=qualityNotes(pkg,l);
  return notes?html.replace('<div class="import-options">',notes+'<div class="import-options">'):html;
 };
 if(typeof window!=='undefined')window.SchulcockpitLessonQualityV299={qualityNotes,inspect:core.inspect};
