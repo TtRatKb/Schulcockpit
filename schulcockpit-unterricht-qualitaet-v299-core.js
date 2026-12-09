@@ -20,21 +20,25 @@ function enrich(raw,normalized){
   const hint=str(source.imageSuggestion||source.imageSearch||source.imageIdea,300);
   if(!hint)continue;
   const link=str(source.imageSource||source.imageUrl||'',450);
+  const direct=str(source.imageDirectUrl||'',450);
   const rights=str(source.imageLicense||source.imageRights||'',200);
   const alt=str(source.imageAlt||'',250);
+  const questions=(Array.isArray(sl.content)?sl.content:[]).map(x=>str(x,200)).filter(Boolean).join(' · ').slice(0,400);
   const location='Folie '+(i+1)+' („'+(sl.title||'Bildimpuls')+'“) – Bildvorschlag: '+hint;
   const appendix='\n[BILDVORSCHLAG – NICHT AUTOMATISCH EINGEFÜGT]\n'+location+
    (alt?'\nBeschreibung: '+alt:'')+
    (link?'\nQuelle/Link (durch Lehrkraft prüfen): '+link:'')+
+   (direct?'\nBilddatei-Link: '+direct:'')+
    (rights?'\nRechteangabe (prüfen): '+rights:'')+
+   (questions?'\nBeobachtungsfragen: '+questions:'')+
    '\nVor dem Unterricht ein rechtlich nutzbares PNG/JPG in den Materialhub legen und auf der Folie ergänzen.';
-  sl.notes=(str(sl.notes,1300)+appendix).trim().slice(0,2000);
+  sl.notes=(str(sl.notes,Math.max(0,2000-appendix.length))+appendix).trim().slice(0,2000);
   if(/bildimpuls|^bild$/.test(sl.type)&&!sl.imageMaterial){
    // An unresolvable imageMaterial makes the existing Momiji generator abort.
    // A text slide has space for manually inserting the future visual and notes
    // record exactly where it belongs.
    sl.type='text';
-   sl.content=['Bildimpuls vorbereiten – Bild auf dieser Folie ergänzen'];
+   sl.content=['Bildimpuls vorbereiten – Bild auf dieser Folie ergänzen',...((sl.content||[]).filter(Boolean))];
   }
  }
  return out;
@@ -67,6 +71,20 @@ function inspect(pkg,course){
   issues.push('Ein Bildimpuls enthält noch keine verknüpfte PNG/JPG-Datei. Der bestehende PPT-Export braucht ein echtes lokales Bild.');
  return issues;
 }
-return {enrich,inspect};
+function safeUrl(x){try{const u=new URL(String(x||'').trim());return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
+function imageBrief(sl){
+ const notes=String(sl?.notes||'');
+ if(!notes.includes('[BILDVORSCHLAG')&&!/bildimpuls|^bild$/i.test(sl?.type||''))return null;
+ const get=prefix=>notes.split('\n').find(x=>x.startsWith(prefix))?.slice(prefix.length).trim()||'';
+ return {hint:notes.split('\n').find(x=>x.includes('– Bildvorschlag:'))?.split('– Bildvorschlag:')[1]?.trim()||sl.title||'Bildimpuls',
+ source:safeUrl(get('Quelle/Link (durch Lehrkraft prüfen): ')),direct:safeUrl(get('Bilddatei-Link: ')),
+ rights:get('Rechteangabe (prüfen): '),questions:get('Beobachtungsfragen: ')};
+}
+function imageFormat(bytes){
+ if(bytes.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))return 'png';
+ if(bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'jpg';
+ return '';
+}
+return {enrich,inspect,imageBrief,imageFormat,safeUrl};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_LESSON_QUALITY_V299;

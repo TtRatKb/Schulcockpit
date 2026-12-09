@@ -207,10 +207,10 @@ concretePlanningPromptV12=function(l){
  'NUR, wenn ein exakt so benanntes PNG/JPG bereits als aktives Material im lokalen Hub vorhanden ist. '+
  'Ein bloßer Internetlink wird vom Cockpit NICHT automatisch heruntergeladen. '+
  'Fehlt die Datei, darfst du im JSON bei einer Folie type="bildimpuls", imageMaterial="" '+
- 'und imageSuggestion="konkrete Bildbeschreibung/Suchidee" setzen. Optional imageSource, imageLicense '+
+ 'und imageSuggestion="konkretes recherchiertes Motiv" setzen. Optional imageSource, imageDirectUrl (direkte HTTPS-Datei-URL), imageLicense '+
  'und imageAlt ergänzen – nur wenn wirklich recherchiert und überprüft. '+
  'Der Import übernimmt diese Angaben als Bildbrief in die Foliennotizen und erzeugt '+
- 'eine funktionierende Text-Platzhalterfolie zum späteren Einsetzen, niemals ein erfundenes Bild. '+
+ 'eine Text-Platzhalterfolie; im PowerPoint-Schritt lässt sich die echte Bilddatei zuordnen und das Bildlayout automatisch wiederherstellen, niemals ein erfundenes Bild. '+
  'Wenn ein Browser zur Verfügung steht, recherchiere seriöse Quellen und Rechte; sonst keine Links erfinden. '+
  'Stelle den Bildvorschlag zusätzlich außerhalb des JSON mit gewünschter Folienposition vor. '+
  'Wenn du für diese Planung wirklich auf ein Bild angewiesen bist, benenne die fehlende Datei '+

@@ -37,3 +37,9 @@ assert(!core.inspect({phases:[{phase:'Erarbeitung'}],slides:[{type:'arbeitsauftr
 assert(core.inspect({slides:[{type:'topflop'}]},{name:'8a'}).some(s=>/Jahrgang 8/.test(s)));
 assert(!core.inspect({slides:[{type:'topflop'}]},{name:'8a',explicitTop:true}).some(s=>/Jahrgang 8/.test(s)));
 console.log('Lesson-quality: coherent phases warnings and safe image briefs in notes OK');
+assert.equal(core.imageFormat(Uint8Array.from([137,80,78,71,13,10,26,10])),'png');
+assert.equal(core.imageFormat(Uint8Array.from([255,216,255])),'jpg');
+assert.equal(core.imageFormat(Uint8Array.from([1,2,3])),'');
+assert.equal(core.safeUrl('javascript:alert(1)'),'');
+assert.equal(core.imageBrief(pkg.slides[0]).source,'https://example.org/karikatur');
+assert.equal(core.imageBrief(pkg.slides[1]),null);
