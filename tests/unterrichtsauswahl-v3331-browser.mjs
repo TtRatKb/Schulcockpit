@@ -12,7 +12,7 @@ try{
  let target;for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:'+port+'/json')).json()).find(x=>x.type==='page');}catch{}await sleep(100);}
  ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}};
- await send('Runtime.enable');await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});let rrReleaseReady=false;for(let rrWait=0;rrWait<200&&!rrReleaseReady;rrWait++){rrReleaseReady=await evaluate("document.readyState==='complete'&&typeof window.SchulcockpitReplacementWorkspaceV3356==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.64')");if(!rrReleaseReady)await sleep(100);}if(!rrReleaseReady)throw Error('Release V0.33.64 did not finish loading.');
+ await send('Runtime.enable');await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});let rrReleaseReady=false;for(let rrWait=0;rrWait<200&&!rrReleaseReady;rrWait++){rrReleaseReady=await evaluate("document.readyState==='complete'&&typeof window.SchulcockpitReplacementWorkspaceV3356==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.65')");if(!rrReleaseReady)await sleep(100);}if(!rrReleaseReady)throw Error('Release V0.33.65 did not finish loading.');
  for(let i=0;i<200&&!await evaluate("typeof SchulcockpitIntegrityV3336==='object'");i++)await sleep(100);
  const result=await evaluate(`(async()=>{const old=structuredClone(state),oldView=view,oldModal=modal;try{
   state.settings.schoolYear='2026/27';state.settings.activeWeekStart='2026-11-30';state.classes=[{id:'r5',subject:'Religion',name:'5a'}];state.materials=[{id:'m',title:'Original',variants:[]}];
@@ -30,7 +30,7 @@ try{
   view='prep';render();const monday=!!document.querySelector('[data-v3331-confirm="l"]')&&!!document.querySelector('[data-v3331-other="l"]');
   return {panel,currentConfirm,preview,saved,cockpit,monday,version:document.querySelector('.brand small').textContent};
  }finally{state=old;view=oldView;modal=oldModal;await saveState();render();}})()`);
- if(!result.panel||!result.currentConfirm||!result.preview||!result.saved||!result.cockpit||!result.monday||!/V0\.33\.64/.test(result.version)){
+ if(!result.panel||!result.currentConfirm||!result.preview||!result.saved||!result.cockpit||!result.monday||!/V0\.33\.65/.test(result.version)){
   console.log('::error title=V3331 browser result::'+JSON.stringify(result));
   throw Error(JSON.stringify(result));
  }
