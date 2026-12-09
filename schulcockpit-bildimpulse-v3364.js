@@ -41,7 +41,7 @@ async function assign(l,sl,file){
  const material={id:mid,title,kind:'file',source:b.source||'Bildimpuls',pages:'',tasks:'',variants:[v],improvementFlags:[]};
  await fileStorePut(key,new File([blob],filename,{type:blob.type}));
  storedFileKeys.add(key);
- if(!editable(l)||lesson(l.id)!==l||!l.slides.includes(sl))throw Error('Stunde wurde zwischenzeitlich geändert; Bild nicht zugeordnet.');
+ if(!editable(l)||lesson(l.id)!==l||!l.slides.includes(sl)){await fileStoreDelete(key);storedFileKeys.delete(key);throw Error('Stunde wurde zwischenzeitlich geändert; Bild nicht zugeordnet.');}
  const prior={type:sl.type,imageMaterial:sl.imageMaterial,notes:sl.notes,content:sl.content,ready:l.presentationReady};
  state.materials.push(material);
  sl.type='bildimpuls';sl.imageMaterial=title;
@@ -49,7 +49,7 @@ async function assign(l,sl,file){
  sl.notes=String(sl.notes||'').replace('[BILDVORSCHLAG – NICHT AUTOMATISCH EINGEFÜGT]','[BILDVORSCHLAG – LOKALE DATEI ZUGEORDNET]').replace(/Vor dem Unterricht ein rechtlich nutzbares PNG\/JPG in den Materialhub legen und auf der Folie ergänzen\./,'Bilddatei lokal zugeordnet.');
  if(questions.length&&!sl.notes.includes('Beobachtungsfragen:'))sl.notes+='\nBeobachtungsfragen: '+questions.join(' · ');
  sl.content=questions;l.presentationReady=false;
- try{await saveState();}catch(e){state.materials=state.materials.filter(m=>m!==material);sl.type=prior.type;sl.imageMaterial=prior.imageMaterial;sl.notes=prior.notes;sl.content=prior.content;l.presentationReady=prior.ready;throw e;}
+ try{await saveState();}catch(e){state.materials=state.materials.filter(m=>m!==material);sl.type=prior.type;sl.imageMaterial=prior.imageMaterial;sl.notes=prior.notes;sl.content=prior.content;l.presentationReady=prior.ready;try{await fileStoreDelete(key);storedFileKeys.delete(key);}catch(cleanupError){console.warn('Bilddatei konnte nicht bereinigt werden',cleanupError);}throw e;}
 }
 async function run(el,id,loader){
  const l=lesson(el.dataset.scImageLesson),sl=l?.slides?.find(s=>s.id===id);
