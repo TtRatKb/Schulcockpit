@@ -57,7 +57,7 @@ try{
  await send('Page.navigate',{url:'http://127.0.0.1:8769/index.html'});
  const ready=await poll(async()=>{
   const v=await evaluate('({loading:!!document.querySelector("#sc-v186-load"),app:!!document.querySelector(".sidebar nav"),ready:typeof v186Ready!=="undefined"&&v186Ready,heading:document.querySelector(".brand small")?.textContent||""})');
-  return v.ready&&!v.loading&&v.app&&v.heading.includes('V0.33.62')?v:null;
+  return v.ready&&!v.loading&&v.app&&v.heading.includes('V0.33.63')?v:null;
  },'IndexedDB bootstrap and sidebar',30000);
  if(exceptions.length)throw Error('Startup exceptions: '+exceptions.join('\n'));
  console.log('Bootstrap passed:',ready.heading);
