@@ -6,6 +6,14 @@ const SUBJECTS=[['math','Mathematik'],['religion','Religion']];
 const BUILTINS=[
  ['frage','Einstiegs- / Diskussionsfrage','entry','both','Offene, begründbare Frage zu einer bereits verständlichen Situation.','Stellt einen echten Denk- oder Deutungskonflikt her.','Keine Begriffe abfragen, die erst im heutigen Material erklärt werden.'],
  ['bild','Bildimpuls / Karikatur','entry','both','Passendes Bild zunächst beschreiben, dann deuten und Fragen entwickeln.','Ein fachlich aussagekräftiges und rechtlich verwendbares Bild liegt vor.','Kein beliebiges Dekor; bei Karikaturen Perspektive und Kontext klären.'],
+ ['karikatur','Karikatur / Comic','entry','both','Konkrete Bildaussage erschließen und begründet deuten.','Ein passendes verständliches Motiv mit überprüfbarer Quelle liegt vor.','Keine Stereotype unkritisch zeigen.'],
+ ['video','Videoimpuls','entry','both','Kurzen Film- oder Interviewausschnitt mit Beobachtungsauftrag nutzen.','Konkreter überprüfter Link und relevanter Zeitabschnitt.','Kein langer Erklärfilm vorweg.'],
+ ['social','Social-Media-Impuls','entry','both','Öffentlichen Beitrag, Meme oder Kommentar analysieren.','Altersgerechter, zugänglicher Beitrag mit konkretem Lernziel.','Kein Login oder Schülerkonto voraussetzen, keine erfundenen Quellen.'],
+ ['schlagzeile','Schlagzeile','entry','both','Eine konkrete Nachricht als Ausgangspunkt für Fragen nutzen.','Authentische, überprüfbare Quelle oder klar gekennzeichnetes fiktives Beispiel.','Kein sachfremder Aktualitätsbezug.'],
+ ['dilemma','Dilemma / Fallbeispiel','entry','both','Eine verständliche Entscheidungssituation mit mehreren begründbaren Optionen.','Ein echter Denk- oder Entscheidungskonflikt.','Keine persönliche Offenlegung erzwingen.'],
+ ['vergleichsimpuls','Vergleichsimpuls','entry','both','Zwei Bilder, Aussagen oder Darstellungen vergleichen und Fragen entwickeln.','Konkrete Gemeinsamkeiten oder Unterschiede eröffnen das heutige Thema.','Keine Ergebnisse vorwegnehmen.'],
+ ['mystery','Mystery / Rätsel','entry','both','Ein erklärungsbedürftiges Phänomen oder überraschendes Ergebnis untersuchen.','Mit bekanntem Wissen zugänglich.','Keine bloße Rateshow.'],
+ ['alltagsproblem','Mathematisches Alltagsproblem','entry','math','Ein kurzes lebensnahes Problem, Experiment oder widersprüchliches Ergebnis untersuchen.','Das Problem führt zum Lernziel.','Keine unnötig langen Sachtexte.'],
  ['fehler','Fehlerdetektiv','entry','math','Fehlerhafte Lösung untersuchen, Fehler begründen und korrigieren.','Die notwendigen Grundbegriffe wurden bereits eingeführt.','Nicht als Rätsel über völlig neue Rechenregeln einsetzen.'],
  ['fehlerr','Fehlerdetektiv: Aussage prüfen','entry','religion','Eine bewusst problematische Aussage anhand bekannten Vorwissens prüfen und differenzieren.','Die Aussage ist fair und kontextualisiert.','Keine Stereotype oder unbekannten Fachbegriffe als vermeintliches Vorwissen.'],
  ['topflop','Top oder Flop','entry','both','Kurze begründete Aussagen aus bereits erarbeitetem Stoff prüfen.','Nur zur Aktivierung und Wiederholung.','Nicht als Routine erzwingen, keine ungeklärten neuen Begriffe.'],
@@ -59,17 +67,24 @@ function recent(lesson,lessons,methods,count=5){
    return (methods||[]).filter(m=>full.includes(m.title.toLowerCase())).map(m=>m.id);
   });
 }
+function grade(course){
+ const explicit=Number(course?.grade);
+ if(Number.isInteger(explicit)&&explicit>=5&&explicit<=13)return explicit;
+ const match=String(course?.name||'').match(/(?:^|\D)(1[0-3]|[5-9])(?=[a-zA-Z]?\b|\D|$)/);
+ return match?Number(match[1]):null;
+}
+function isTopFlop(m){return m?.id==='built:topflop'||/top\s*(?:oder|\/)?\s*flop/i.test(m?.title||'');}
 function recommended(lesson,course,all,recentIds=[]){
  const subj=subject(course?.subject),items=(all||[]).map(clean).filter(m=>m.enabled&&
    (!subj||m.subjects.includes(subj))),history=new Set(recentIds);
  const fav=lesson.methodPreferencesV298||{};
  const output={};
  for(const [phase] of PHASES){
-  let options=items.filter(m=>m.phase===phase);
+  let options=items.filter(m=>m.phase===phase&&!(phase==='entry'&&grade(course)>=8&&isTopFlop(m)&&fav[phase]!==m.id));
   options.sort((a,b)=>(fav[phase]===a.id?-5:0)-(fav[phase]===b.id?-5:0)||
    Number(history.has(a.id))-Number(history.has(b.id))||
    Number(a.builtin)-Number(b.builtin)||a.title.localeCompare(b.title,'de'));
-  output[phase]=options.slice(0,8);
+  output[phase]=phase==='entry'?options:options.slice(0,8);
  }
  return output;
 }
@@ -77,6 +92,6 @@ function methodPrompt(m){
  return '- '+m.title+' ('+m.id+'): '+m.description+
   (m.when?' Geeignet, wenn: '+m.when:'')+(m.avoid?' Ungeeignet, wenn: '+m.avoid:'');
 }
-return {PHASES,SUBJECTS,defaults,subject,clean,valid,recent,recommended,methodPrompt};
+return {PHASES,SUBJECTS,defaults,subject,clean,valid,recent,recommended,methodPrompt,grade,isTopFlop};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_METHOD_BANK_V298;
