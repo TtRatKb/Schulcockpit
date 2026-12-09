@@ -114,16 +114,30 @@ function notePanel(f,b){
  '<div class="rr-phrases">'+phrases.map((p,i)=>button('+ '+p.text,'data-rr-phrase="'+i+'"')).join('')+(all.length>4?button(f.showAll?'Weniger':'Mehr …','data-rr-action="more"'):'')+'</div>'+
  '<div class="rr-note-edit"><textarea data-rr-note rows="2" maxlength="4000" placeholder="Individuelle Bemerkung …">'+e(note)+'</textarea>'+button('☆ Baustein','data-rr-action="savePhrase"')+button('☆ Allgemein','data-rr-action="saveGeneric"')+'</div></section>';
 }
+function deadlinePolicy(f){return f.rec.deliveryPolicy||C.deliveryDefaults();}
+const deliveryLabel=v=>!v?'Offen':v.status==='onTime'?'Pünktlich':v.status==='late'?v.days+' anrechenbare Tage verspätet':v.status==='excused'?'Entschuldigt / neutral':'Noch nicht abgegeben';
+const decimal=n=>Number(n).toFixed(2).replace('.',',');
+function deliveryPanel(f,b){
+ const t=f.rec.template,p=deadlinePolicy(f),proposed=C.gradeSuggestions(t,b,p),timing=C.deliveryAdjustment(t,b,p);
+ const active=p.enabled?'Aktiv für neue Notenvorschläge':'Nur dokumentieren · ohne Noteneinfluss';
+ const config='<details><summary>Fristregel für diese gesamte Ersatzleistung · '+e(active)+'</summary><p>Nur nach Prüfung der angekündigten Kriterien und schulischen Bewertungsgrundsätze aktivieren. Entschuldigte Verzögerungen bleiben neutral. Anrechenbare Tage je Teil selbst eintragen (einheitliche Zählweise). Die Abzüge addieren sich, sind insgesamt begrenzt; fachliche Teilnoten bleiben unverändert.</p><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">'+
+ '<label><input type="checkbox" data-rr-deadline-enabled '+(p.enabled?'checked':'')+'> In Notenvorschlag einbeziehen</label>'+
+ [['bonus','Pünktlich: Bonus je Teil'],['perDay','Verspätet: Abschlag je Tag und Teil'],['cap','Max. Gesamtabzug (Notenstufen)']].map(([k,l])=>'<label>'+e(l)+'<br><input type="number" min="0" max="1" step="0.01" value="'+p[k]+'" data-rr-deadline-policy="'+k+'" style="width:85px"></label>').join('')+
+ button('Fristregel speichern','data-rr-action="saveDeadlinePolicy"')+'</div><small>Bonus und Abzug sind Notenwerte, keine Aufgabenpunkte. Keine Änderung bereits eingetragener Noten.</small></details>';
+ return '<section class="rr-note" style="gap:8px"><div class="rr-note-head"><strong>Abgabepünktlichkeit · getrennt je Bereich</strong>'+button('Einklappen','data-rr-action="delivery"')+'</div>'+
+ '<div style="display:flex;flex-wrap:wrap;gap:12px">'+t.sections.map(g=>{const v=b.delivery?.[g.id];return '<div style="flex:1;min-width:190px"><strong>'+e(g.title)+'</strong><br><select data-rr-delivery-status="'+e(g.id)+'" aria-label="Abgabestatus '+e(g.title)+'">'+[['','Offen'],['onTime','Pünktlich'],['late','Verspätet'],['excused','Entschuldigt / neutral'],['missing','Noch nicht abgegeben']].map(([k,l])=>'<option value="'+k+'" '+((v?.status||'')===k?'selected':'')+'>'+l+'</option>').join('')+'</select> '+(v?.status==='late'?'<label><input data-rr-delivery-days="'+e(g.id)+'" type="number" min="1" max="3650" step="1" value="'+v.days+'" style="width:65px"> Tage</label>':'')+'</div>';}).join('')+'</div>'+
+ '<small>'+e(p.enabled?(timing.complete?'Bonus −'+decimal(timing.bonus)+' · Abzug +'+decimal(timing.penalty)+(proposed.adjusted!==null&&proposed.adjusted!==undefined?' · Notenwert mit Fristregel: '+decimal(proposed.adjusted):''):'Noch nicht für alle Bereiche erfasst; kein Gesamtnotenvorschlag mit Fristregel.'):'Abgabedaten werden nur dokumentiert. Keine Notenänderung.')+'</small>'+config+'</section>';
+}
 function correct(f){
  if(!f.rec.template)return setup(f);
  if(!f.roster.length)return '<p>Bitte zuerst die lokale Klassenliste des Fachkurses anlegen.</p>'+button('Zur Klassenverwaltung','data-rr-action="rosters"');
  const s=active(f)||f.roster[0],b=value(f,s.id),p=studentProgress(f,s),index=f.roster.indexOf(s),done=f.roster.filter(x=>studentProgress(f,x).complete).length;
  const pages=C.pages(f.rec.template,window.innerWidth,window.innerHeight);f.page=Math.max(0,Math.min(f.page,pages.length-1));
- const proposed=C.gradeSuggestions(f.rec.template,b);
- return '<div class="rr-student"><button type="button" data-rr-action="prev" '+(index===0?'disabled':'')+'>←</button><select data-rr-student aria-label="Kind">'+f.roster.map(x=>'<option value="'+e(x.id)+'" '+(x.id===s.id?'selected':'')+'>'+e(x.name)+' · '+statusLabel(f,x)+'</option>').join('')+'</select><button type="button" data-rr-action="next" '+(index===f.roster.length-1?'disabled':'')+'>→</button><span>'+p.n+'/'+p.total+' Kriterien · '+done+'/'+f.roster.length+' fertig</span><select data-rr-part aria-label="Abgabestatus">'+[['present','Abgegeben'],['missing','Nicht abgegeben'],['excluded','Nicht gewertet']].map(([k,l])=>'<option value="'+k+'" '+(b.status===k?'selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
+ const policy=deadlinePolicy(f),proposed=C.gradeSuggestions(f.rec.template,b,policy);
+ return '<div class="rr-student"><button type="button" data-rr-action="prev" '+(index===0?'disabled':'')+'>←</button><select data-rr-student aria-label="Kind">'+f.roster.map(x=>'<option value="'+e(x.id)+'" '+(x.id===s.id?'selected':'')+'>'+e(x.name)+' · '+statusLabel(f,x)+'</option>').join('')+'</select><button type="button" data-rr-action="next" '+(index===f.roster.length-1?'disabled':'')+'>→</button><span>'+p.n+'/'+p.total+' Kriterien · '+done+'/'+f.roster.length+' fertig</span><select data-rr-part aria-label="Abgabestatus">'+[['present','Abgegeben'],['missing','Nicht abgegeben'],['excluded','Nicht gewertet']].map(([k,l])=>'<option value="'+k+'" '+(b.status===k?'selected':'')+'>'+l+'</option>').join('')+'</select>'+button('Abgaben · '+f.rec.template.sections.filter(g=>b.delivery?.[g.id]).length+'/'+f.rec.template.sections.length,'data-rr-action="delivery"')+'</div>'+(f.deliveryOpen?deliveryPanel(f,b):'')+
  (b.status!=='present'?'<div class="rr-inactive">Nicht in die Bewertung einbezogen. Bereits vorhandene Eingaben bleiben erhalten.</div>':
  '<div class="rr-matrix" style="--rr-columns:'+pages[f.page].length+'">'+pages[f.page].map(ch=>group(f,ch,b)).join('')+'</div>'+ (pages.length>1?'<div class="rr-paging">'+button('← Bereich','data-rr-action="pagePrev" '+(f.page===0?'disabled':''))+'<span>Ansicht '+(f.page+1)+' / '+pages.length+'</span>'+button('Bereich →','data-rr-action="pageNext" '+(f.page===pages.length-1?'disabled':''))+'</div>':'')+notePanel(f,b))+
- '<footer class="rr-bottom">'+(b.status==='present'&&f.rec.template.resultMode==='weighted-grade'?'<span title="Vorhandene Teilnoten, sonst berechnete Vorschläge">Gewichteter Wert: <strong>'+(proposed.weighted?.toFixed(2).replace('.',',')??'–')+'</strong></span><label>Gesamtnote '+(proposed.finalGrade?'<small>Vorschlag: '+e(proposed.finalGrade)+'</small> ':'')+'<select data-rr-final><option value="">–</option>'+['1','2','3','4','5','6'].map(n=>'<option '+(b.finalGrade===n?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+(proposed.canApply?button('Vorschläge übernehmen','data-rr-action="applyGrades" title="G = 1 · M = 3,5 · S = 6; bestehende Noten bleiben erhalten"'):''):'')+
+ '<footer class="rr-bottom">'+(b.status==='present'&&f.rec.template.resultMode==='weighted-grade'?'<span title="Vorhandene Teilnoten, sonst berechnete Vorschläge">Gewichteter Wert: <strong>'+(proposed.weighted?.toFixed(2).replace('.',',')??'–')+'</strong></span>'+(policy.enabled?'<span>Mit Fristregel: <strong>'+(proposed.adjusted===null||proposed.adjusted===undefined?'offen':decimal(proposed.adjusted))+'</strong></span>':'')+'<label>Gesamtnote '+(proposed.finalGrade?'<small>Vorschlag: '+e(proposed.finalGrade)+'</small> ':'')+'<select data-rr-final><option value="">–</option>'+['1','2','3','4','5','6'].map(n=>'<option '+(b.finalGrade===n?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+(proposed.canApply?button('Vorschläge übernehmen','data-rr-action="applyGrades" title="G = 1 · M = 3,5 · S = 6; bestehende Noten bleiben erhalten"'):'')+(policy.enabled&&proposed.finalGrade&&b.finalGrade&&proposed.finalGrade!==b.finalGrade?button('Fristvorschlag übernehmen','data-rr-action="applyDeadlineGrade"'):''):'')+
  '<span class="rr-spacer"></span>'+button('Rückgabe','data-rr-action="return"')+button('Fertig & weiter →','data-rr-action="finish" '+((p.complete||b.status!=='present')?'':'disabled'),'primary')+'</footer>';
 }
 function returns(f){
@@ -161,7 +175,7 @@ function print(f,list,win){
  const html=list.map(s=>{
   const b=value(f,s.id),t=f.rec.template;
   return '<article><h1>'+e(t.title)+'</h1><p>Für: <b>'+e(s.name)+'</b> · '+e(cls(f.a.classId)?.name||'')+'</p>'+
-   t.sections.map(g=>'<section><h2>'+e(g.title)+(g.weight===null?'':' ('+g.weight+' %)')+'</h2><table><thead><tr><th>Kriterium</th><th>Bewertung</th><th>Bemerkung</th></tr></thead><tbody>'+g.criteria.map(c=>{const v=b.values[c.id];return '<tr><td>'+e(c.label)+'</td><td>'+e(c.type==='scale'?c.levels.find(l=>l.id===v)?.label||'':c.type==='points'?v+' / '+c.max:'')+'</td><td>'+e(c.type==='text'?v||'':b.notes[c.id]||'')+'</td></tr>';}).join('')+'</tbody></table>'+(b.sectionNotes[g.id]?'<p>Weitere Bemerkungen: '+e(b.sectionNotes[g.id])+'</p>':'')+(t.resultMode==='weighted-grade'?'<p class="grade">Teilnote: '+e(b.grades[g.id])+'</p>':'')+'</section>').join('')+
+   t.sections.map(g=>'<section><h2>'+e(g.title)+(g.weight===null?'':' ('+g.weight+' %)')+'</h2><table><thead><tr><th>Kriterium</th><th>Bewertung</th><th>Bemerkung</th></tr></thead><tbody>'+g.criteria.map(c=>{const v=b.values[c.id];return '<tr><td>'+e(c.label)+'</td><td>'+e(c.type==='scale'?c.levels.find(l=>l.id===v)?.label||'':c.type==='points'?v+' / '+c.max:'')+'</td><td>'+e(c.type==='text'?v||'':b.notes[c.id]||'')+'</td></tr>';}).join('')+'</tbody></table>'+(b.sectionNotes[g.id]?'<p>Weitere Bemerkungen: '+e(b.sectionNotes[g.id])+'</p>':'')+(b.delivery?.[g.id]?'<p>Abgabe: '+e(deliveryLabel(b.delivery[g.id]))+'</p>':'')+(t.resultMode==='weighted-grade'?'<p class="grade">Teilnote: '+e(b.grades[g.id])+'</p>':'')+'</section>').join('')+
    (t.resultMode==='weighted-grade'?'<h2>Gesamtnote: '+e(b.finalGrade)+'</h2>':'')+'</article>';
  }).join('');
  win.document.open();win.document.write('<!doctype html><html lang="de"><meta charset="utf-8"><title>Bewertungsbögen</title><style>@page{size:A4;margin:13mm}body{font:11pt Arial,sans-serif;color:#111}h1{font-size:17pt;margin:0}h2{font-size:12pt;margin:12px 0 5px}p{margin:5px 0;white-space:pre-wrap}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #aaa;padding:4px 6px;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap}th:nth-child(1){width:44%}th:nth-child(2){width:16%}th{background:#eee}tr{break-inside:avoid}thead{display:table-header-group}article+article{break-before:page}.grade{text-align:right}@media print{button{display:none}}</style><button onclick="window.print()">Drucken / PDF speichern</button>'+html+'</html>');win.document.close();win.focus();
@@ -173,7 +187,20 @@ async function action(f,a,el){
  if(a==='setup'||a==='correct'||a==='return'){if(a==='return'&&!f.rec.template)return;if(!await flush(f))return;f.mode=a;paint(f);return;}
  if(a==='close'||a==='rosters'){if(!await flush(f))return;flow=null;view=a==='close'?'evaluations':'rosters';render();return;}
  if(a==='retry'){await flush(f);paint(f);return;}
- if(a==='applyGrades'){update(f,b=>C.applySuggestions(f.rec.template,b));return;}
+ if(a==='delivery'){f.deliveryOpen=!f.deliveryOpen;paint(f);return;}
+ if(a==='saveDeadlinePolicy'){
+  const enabled=!!q('[data-rr-deadline-enabled]')?.checked,p={enabled};
+  for(const k of ['bonus','perDay','cap']){const el=q('[data-rr-deadline-policy="'+k+'"]');if(!el||el.value===''||!el.validity.valid)throw Error('Bitte gültige Fristwerte eintragen.');p[k]=Number(el.value);}
+  const checked=C.deliveryPolicy(p);
+  if(enabled&&!confirm('Fristregel für alle Kinder dieser Ersatzleistung bei neuen Notenvorschlägen berücksichtigen? Nur aktivieren, wenn die Regel fachlich und schulisch zulässig sowie transparent ist. Bestehende Noten bleiben erhalten.'))return;
+  f.rec.deliveryPolicy=checked;dirty(f);paint(f);return;
+ }
+ if(a==='applyDeadlineGrade'){
+  const b=value(f,f.sid),p=deadlinePolicy(f),proposed=C.gradeSuggestions(f.rec.template,b,p);
+  if(!p.enabled||!proposed.finalGrade||!confirm('Gesamtnote '+b.finalGrade+' bewusst durch Fristvorschlag '+proposed.finalGrade+' ersetzen? Teilnoten bleiben erhalten.'))return;
+  update(f,b=>{b.finalGrade=proposed.finalGrade;});return;
+ }
+ if(a==='applyGrades'){update(f,b=>C.applySuggestions(f.rec.template,b,deadlinePolicy(f)));return;}
  if(a==='backup'){if(!confirm('Private Sicherung enthält Leistungsdaten. Nicht in ChatGPT hochladen.'))return;if(!await flush(f))return;download('SENSIBEL_Ersatzleistung_'+v200SafeName(f.a.title)+'.json',new Blob([JSON.stringify({schema:'schulcockpit.private-replacement.backup.v1',assessmentId:f.id,classId:f.a.classId,data:f.rec},null,2)],{type:'application/json'}));return;}
  if(a==='prev'||a==='next'||a==='finish'){if(a==='finish'&&value(f,f.sid).status==='present'&&!studentProgress(f,active(f)).complete)return;if(!await flush(f))return;navigate(f,a==='prev'?-1:1);return;}
  if(a==='pagePrev'||a==='pageNext'){f.page+=a==='pagePrev'?-1:1;const pages=C.pages(f.rec.template,window.innerWidth,window.innerHeight);f.cid=pages[f.page]?.[0]?.criteria[0]?.id||f.cid;f.showAll=false;paint(f);return;}
@@ -217,6 +244,14 @@ function bind(f){
   if(t.matches('[data-rr-restore]'))void guard(async()=>{if(!t.files?.length)return;if(f.rec.template||Object.keys(f.rec.students).length||f.rec.library.length)throw Error('Wiederherstellung nur in einen leeren Rasterdatensatz möglich.');const payload=JSON.parse(await t.files[0].text());if(payload.schema!=='schulcockpit.private-replacement.backup.v1'||payload.assessmentId!==f.id||payload.classId!==f.a.classId)throw Error('Dieses Backup gehört nicht zu dieser Prüfung und diesem Kurs.');const restored=C.validateRecord(payload.data);if(!confirm('Private Rasterbewertung aus der Sicherung übernehmen?'))return;restored.rev=f.rec.rev;f.rec=restored;f.cid=restored.template?C.criteria(restored.template)[0].id:'';await dirty(f);if(f.saved===f.edit)f.mode=restored.template?'correct':'setup';paint(f);});
   if(t.matches('[data-rr-reuse]')){const x=f.others.find(x=>x.id===t.value);if(x){f.preview=C.clone(x.rec.template);f.draft=JSON.stringify(f.preview,null,2);paint(f);}}
   if(t.matches('[data-rr-student]'))void guard(async()=>{const sid=t.value;if(await flush(f)){f.sid=sid;paint(f);}});
+  if(t.matches('[data-rr-delivery-status]')){
+   const gid=t.dataset.rrDeliveryStatus;if(!f.rec.template.sections.some(g=>g.id===gid))return;
+   update(f,b=>{b.delivery||={};if(!t.value)delete b.delivery[gid];else b.delivery[gid]=C.deliveryEntry({status:t.value,days:b.delivery[gid]?.days||1});});
+  }
+  if(t.matches('[data-rr-delivery-days]')){
+   const gid=t.dataset.rrDeliveryDays;if(value(f,f.sid).delivery?.[gid]?.status!=='late')return;
+   try{const entry=C.deliveryEntry({status:'late',days:Number(t.value)});update(f,b=>{b.delivery[gid]=entry;});}catch(err){alert(err.message);paint(f);}
+  }
   if(t.matches('[data-rr-part]'))update(f,b=>{b.status=t.value;});
   if(t.matches('[data-rr-grade]'))update(f,b=>{if(t.value)b.grades[t.dataset.rrGrade]=t.value;else delete b.grades[t.dataset.rrGrade];});
   if(t.matches('[data-rr-final]'))update(f,b=>{b.finalGrade=t.value;});
@@ -243,7 +278,7 @@ const prevWire=wire;wire=function(){
   const host=q('.v214-workspace-head');if(host&&!q('[data-rr-open]',host)){const b=document.createElement('button');b.type='button';b.className='secondary';b.dataset.rrOpen=v200Eval.assessmentId;b.textContent='Bewertungsraster / Ersatzleistung';b.onclick=()=>void open(b.dataset.rrOpen);host.append(b);}
  }
 };
-const prevRender=render;render=function(){prevRender();const el=q('.brand small');if(el)el.textContent=state.settings.schoolYear+' · V0.33.56';};
+const prevRender=render;render=function(){prevRender();const el=q('.brand small');if(el)el.textContent=state.settings.schoolYear+' · V0.33.62';};
 window.SchulcockpitReplacementWorkspaceV3356={open,recordKey};
 window.addEventListener('resize',()=>{const f=current();if(f?.mode==='correct'&&!document.activeElement?.matches('[data-rr-note],[data-rr-points]'))paint(f);});
 window.addEventListener('beforeunload',ev=>{if(flow&&flow.saved<flow.edit){ev.preventDefault();ev.returnValue='';}});

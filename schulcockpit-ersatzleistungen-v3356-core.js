@@ -70,16 +70,36 @@ function sectionSuggestion(g,b){
  }
  return roundedGrade(values.reduce((a,n)=>a+n,0)/values.length);
 }
-function gradeSuggestions(t,b){
+// V0.33.62: explicit, optional deadline tracking; never a new rubric criterion.
+const deliveryDefaults=()=>({enabled:false,bonus:0.05,perDay:0.10,cap:0.50});
+function deliveryPolicy(p){
+ if(!dict(p)||typeof p.enabled!=='boolean'||!['bonus','perDay','cap'].every(k=>typeof p[k]==='number'&&Number.isFinite(p[k])&&p[k]>=0&&p[k]<=1&&Math.abs(p[k]*100-Math.round(p[k]*100))<1e-7))throw Error('Fristregel: bitte Werte von 0 bis 1 mit höchstens zwei Nachkommastellen eingeben.');
+ return {enabled:p.enabled,bonus:p.bonus,perDay:p.perDay,cap:p.cap};
+}
+function deliveryEntry(v){
+ if(!dict(v)||!['onTime','late','excused','missing'].includes(v.status))throw Error('Ungültiger Abgabestatus.');
+ if(v.status==='late'&&(!Number.isInteger(v.days)||v.days<1||v.days>3650))throw Error('Bitte 1–3650 anrechenbare Verspätungstage eintragen.');
+ return {status:v.status,days:v.status==='late'?v.days:0};
+}
+function deliveryAdjustment(t,b,p=deliveryDefaults()){
+ p=deliveryPolicy(p);const entries=t.sections.map(g=>b.delivery?.[g.id]),complete=entries.every(x=>x&&x.status!=='missing');
+ if(!complete)return {complete:false,bonus:0,penalty:0,delta:null};
+ const bonus=Math.min(p.cap,entries.filter(x=>x.status==='onTime').length*p.bonus);
+ const penalty=Math.min(p.cap,entries.reduce((n,x)=>n+(x.status==='late'?x.days*p.perDay:0),0));
+ return {complete:true,bonus,penalty,delta:Math.round((penalty-bonus)*100)/100};
+}
+function gradeSuggestions(t,b,policy=deliveryDefaults()){
  const sections={};
  if(t.resultMode!=='weighted-grade'||b.status!=='present')return {sections,weighted:null,finalGrade:'',canApply:false};
  for(const g of t.sections){const s=sectionSuggestion(g,b);if(s)sections[g.id]=s;}
  const effective={...sections,...b.grades};
- const weight=weighted(t,{...b,grades:effective}),finalGrade=roundedGrade(weight===null?NaN:weight);
- return {sections,weighted:weight,finalGrade,canApply:t.sections.some(g=>!grade(b.grades[g.id])&&own(sections,g.id))||(!grade(b.finalGrade)&&!!finalGrade)};
+ const weight=weighted(t,{...b,grades:effective}),timing=deliveryAdjustment(t,b,policy);
+ const adjusted=weight===null||policy.enabled&&!timing.complete?null:Math.max(1,Math.min(6,weight+(policy.enabled?timing.delta:0)));
+ const finalGrade=roundedGrade(adjusted===null?NaN:adjusted);
+ return {sections,weighted:weight,adjusted,timing,finalGrade,canApply:t.sections.some(g=>!grade(b.grades[g.id])&&own(sections,g.id))||(!grade(b.finalGrade)&&!!finalGrade)};
 }
-function applySuggestions(t,b){
- const s=gradeSuggestions(t,b);
+function applySuggestions(t,b,policy=deliveryDefaults()){
+ const s=gradeSuggestions(t,b,policy);
  for(const g of t.sections)if(!grade(b.grades[g.id])&&own(s.sections,g.id))b.grades[g.id]=s.sections[g.id];
  if(!grade(b.finalGrade)&&s.finalGrade)b.finalGrade=s.finalGrade;
  return b;
@@ -117,17 +137,24 @@ function validateRecord(r){
   for(const [k,v] of Object.entries(b.sectionNotes)){if(!groups.some(x=>x.id===k))throw Error('Unbekannter Bereich.');next.sectionNotes[k]=str(v,4000,true);}
   for(const [k,v] of Object.entries(b.grades)){if(t.resultMode!=='weighted-grade'||!groups.some(x=>x.id===k)||!grade(v))throw Error('Ungültige Teilnote.');next.grades[k]=v;}
   if(b.finalGrade!==''&&(t.resultMode!=='weighted-grade'||!grade(b.finalGrade)))throw Error('Ungültige Gesamtnote.');
+  if(b.delivery!==undefined){
+   if(!dict(b.delivery))throw Error('Ungültige Abgabehistorie.');
+   next.delivery={};
+   for(const [k,v] of Object.entries(b.delivery)){if(!groups.some(x=>x.id===k))throw Error('Unbekannter Abgabebereich.');next.delivery[k]=deliveryEntry(v);}
+  }
   next.finalGrade=b.finalGrade;students[sid]=next;
  }
  const library=r.library.map(p=>{if(!dict(p)||!Number.isSafeInteger(p.count)||p.count<0)throw Error('Ungültiger Textbaustein.');return {tag:str(p.tag,700,true),level:str(p.level,80,true),levelLabel:str(p.levelLabel,100,true),text:str(p.text,250),count:p.count};});
- return {schema:RECORD,rev:r.rev,template:t,students,library};
+ const out={schema:RECORD,rev:r.rev,template:t,students,library};
+ if(r.deliveryPolicy!==undefined)out.deliveryPolicy=deliveryPolicy(r.deliveryPolicy);
+ return out;
 }
 function pages(t,w,h){
  const wide=w>=970,rows=h>=650?7:h>=520?5:3;
  const chunks=t.sections.flatMap(g=>{const out=[];for(let i=0;i<g.criteria.length;i+=rows)out.push({group:g,criteria:g.criteria.slice(i,i+rows),last:i+rows>=g.criteria.length});return out;});
  const out=[];for(let i=0;i<chunks.length;i+=wide?2:1)out.push(chunks.slice(i,i+(wide?2:1)));return out;
 }
-return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,validValue,weighted,gradeSuggestions,applySuggestions,progress,addPhrase,suggestions,validateRecord,pages};
+return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,validValue,weighted,gradeSuggestions,applySuggestions,deliveryDefaults,deliveryPolicy,deliveryEntry,deliveryAdjustment,progress,addPhrase,suggestions,validateRecord,pages};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_REPLACEMENT_V3356;
 if(typeof window!=='undefined')window.SchulcockpitReplacementV3356=SC_REPLACEMENT_V3356;

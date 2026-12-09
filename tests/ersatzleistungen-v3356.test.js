@@ -10,3 +10,43 @@ bb.grades.A='4';bb.finalGrade='3';C.applySuggestions(tt,bb);assert.deepEqual(bb.
 bb.status='missing';assert.equal(C.gradeSuggestions(tt,bb).canApply,false);assert.equal(C.gradeSuggestions(tt,bb).finalGrade,'');assert.equal(C.gradeSuggestions(t,b).canApply,false);
 assert.equal(C.gradeSuggestions(t,{...C.blank(),values:{A1:'g',B1:10}}).finalGrade,'');
 console.log('V0.33.58 G/M/S suggestions and preservation of manual grades: OK');
+
+// V0.33.62 – each submitted component is tracked separately; no retrospective automatic grade changes.
+{
+ const p=C.deliveryDefaults(),active={...p,enabled:true};
+ const b=C.blank();b.grades={A:'2',B:'3'};
+ const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+ assert.equal(C.gradeSuggestions(t,b).finalGrade,'3');
+ assert.equal(C.gradeSuggestions(t,b,active).finalGrade,'');
+ b.delivery={A:{status:'onTime',days:0},B:{status:'onTime',days:0}};
+ close(C.deliveryAdjustment(t,b,active).delta,-0.10);
+ close(C.gradeSuggestions(t,b,active).adjusted,2.50);
+ assert.equal(C.gradeSuggestions(t,b,p).adjusted,2.6);
+ b.delivery.B={status:'late',days:2};
+ close(C.deliveryAdjustment(t,b,active).delta,0.15);
+ close(C.gradeSuggestions(t,b,active).adjusted,2.75);
+ b.delivery.A={status:'late',days:2};
+ close(C.deliveryAdjustment(t,b,active).delta,0.40);
+ b.delivery.B={status:'late',days:10};
+ close(C.deliveryAdjustment(t,b,active).delta,0.50);
+ b.delivery.A={status:'excused',days:0};b.delivery.B={status:'excused',days:0};
+ assert.equal(C.deliveryAdjustment(t,b,active).delta,0);
+ b.delivery.B={status:'missing',days:0};
+ assert.equal(C.gradeSuggestions(t,b,active).finalGrade,'');
+ b.delivery.B={status:'late',days:2};b.finalGrade='2';
+ C.applySuggestions(t,b,active);assert.equal(b.finalGrade,'2');
+ assert.deepEqual(b.grades,{A:'2',B:'3'});
+ const r={...C.record(),template:t,deliveryPolicy:active,students:{S1:b}};
+ assert.deepEqual(C.validateRecord(r).deliveryPolicy,active);
+ assert.deepEqual(C.validateRecord(r).students.S1.delivery,b.delivery);
+ assert.equal(C.validateRecord({...C.record(),template:t}).deliveryPolicy,undefined);
+ assert.throws(()=>C.deliveryEntry({status:'late',days:0}));
+ assert.throws(()=>C.deliveryEntry({status:'late',days:1.5}));
+ assert.throws(()=>C.deliveryPolicy({...p,cap:2}));
+ assert.throws(()=>C.validateRecord({...r,students:{S1:{...b,delivery:{X:{status:'onTime',days:0}}}}}));
+ b.grades={A:'1',B:'1'};b.delivery={A:{status:'onTime',days:0},B:{status:'onTime',days:0}};
+ assert.equal(C.gradeSuggestions(t,b,active).adjusted,1);
+ b.grades={A:'6',B:'6'};b.delivery={A:{status:'late',days:10},B:{status:'late',days:10}};
+ assert.equal(C.gradeSuggestions(t,b,active).adjusted,6);
+ console.log('V0.33.62: separate deadlines, excused/unknown/missing, combined cap, old grade preservation and roundtrip OK');
+}
