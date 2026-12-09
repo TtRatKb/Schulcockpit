@@ -163,7 +163,7 @@ function newSheet(f){
 function openSheet(f,id){
  const sheet=C.worksheets(f.rec,f.year,f.mode).find(w=>w.id===id);
  if(!sheet)throw Error('Nachweis nicht verfügbar.');
- f.ws={kind:'scores',id,changes:new Map(),dirty:false};
+ f.ws={kind:'scores',id,changes:new Map(),dirty:false,focusFirst:true};
 }
 function sheetStudents(f){return f.roster.filter(s=>s.participatesV258!==false);}
 function wsButton(action,title,klass='secondary'){return '<button type="button" class="'+klass+'" data-v3361-action="'+action+'" '+(busy?'disabled':'')+'>'+safe(title)+'</button>';}
@@ -192,7 +192,7 @@ function worksheetPage(f){
  const value=(s,it)=>{const k=JSON.stringify([s.id,it.id]);return w.changes.has(k)?w.changes.get(k).value:a.results[s.id]?.[it.id]??null;};
  const statOptions=(v,pointsMode)=>[['',pointsMode?'Punkte / offen':'Offen'],...(pointsMode?[]:[['E','E'],['TE','TE'],['NNE','NNE']]),['absent','Abwesend'],['not_assessable','Nicht beurteilbar']].map(([k,t])=>'<option value="'+k+'" '+(v===k?'selected':'')+'>'+t+'</option>').join('');
  const result=(it,v)=>{try{return C.worksheetResult(a,it,v)?.status||'';}catch{return 'Ungültig';}};
- return header+'<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+wsButton('list','← Nachweise')+wsButton('save','Ergebnisse speichern','primary')+'</div><h3>'+safe(a.title)+'</h3><p>'+safe(a.date)+' · E ab '+safe(a.reachedMinPct)+' % · TE ab '+safe(a.partialMinPct)+' %</p><p class="microcopy">Leere Zellen sind offen, 0 Punkte sind eine bewertete Leistung. Änderungen erst mit „Ergebnisse speichern“ übernehmen.</p>'+
+ return header+'<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+wsButton('list','← Nachweise')+wsButton('save','Ergebnisse speichern','primary')+'</div><h3>'+safe(a.title)+'</h3><p>'+safe(a.date)+' · E ab '+safe(a.reachedMinPct)+' % · TE ab '+safe(a.partialMinPct)+' %</p><p class="microcopy">Enter speichert die aktuelle Punktzahl und springt zur nächsten offenen Punktezelle desselben Kindes, dann zum nächsten Kind. 0 Punkte zählen als bewertet. Andere Eingaben mit „Ergebnisse speichern“ übernehmen.</p>'+
   '<div style="overflow:auto;max-height:65vh"><table class="v235-table" style="min-width:100%;width:max-content"><thead><tr><th style="position:sticky;left:0;background:var(--panel,#fff)">Kind</th>'+a.items.map(it=>'<th style="min-width:150px;max-width:230px;white-space:normal">'+safe(it.title)+'<br><small>'+safe(f.ctx.catalog.find(c=>c.id===it.competencyId)?.text||it.competencyId)+'</small>'+(it.mode==='points'?'<br>'+safe(it.max)+' P.':'')+'</th>').join('')+'</tr></thead><tbody>'+
   students.map((s,si)=>'<tr><th style="position:sticky;left:0;background:var(--panel,#fff);text-align:left">'+safe(s.name)+'</th>'+a.items.map((it,ii)=>{
    const v=value(s,it),k=si+'|'+ii,exception=['absent','not_assessable'].includes(v),p=it.mode==='points';
@@ -202,6 +202,49 @@ function worksheetPage(f){
 }
 function worksheetDirty(f){return !f.ws?.dirty||confirm('Ungespeicherte Nachweis-Eingaben verwerfen?');}
 function wsNumber(v){return v.trim()===''?null:Number(v);}
+function wsScoreFields(){return [...document.querySelectorAll('[data-v3361-score]')];}
+function wsFocus(el){if(!el)return;el.focus();el.select();}
+function wsNextScore(input){
+ const cells=wsScoreFields(),i=cells.indexOf(input),row=input.dataset.v3361Score.split('|')[0];
+ const open=el=>el!==input&&!el.disabled&&!el.readOnly&&!el.validity.badInput&&el.value.trim()==='';
+ const after=cells.slice(i+1),before=cells.slice(0,i);
+ return after.find(el=>el.dataset.v3361Score.split('|')[0]===row&&open(el))
+  ||before.find(el=>el.dataset.v3361Score.split('|')[0]===row&&open(el))
+  ||after.find(open)||before.find(open);
+}
+async function wsEnter(f,input){
+ if(busy||!same(f)||f.ws?.kind!=='scores'||input.disabled)return;
+ const w=f.ws,a=C.worksheets(f.rec,f.year,f.mode).find(x=>x.id===w.id),k=input.dataset.v3361Score;
+ const [si,ii]=k.split('|').map(Number),student=sheetStudents(f)[si],it=a?.items[ii];
+ if(!student||it?.mode!=='points')return;
+ const val=input.validity.badInput?NaN:wsNumber(input.value);
+ const status=document.querySelector('[data-v3361-dirty]');
+ try{C.worksheetResult(a,it,val);}catch(err){
+  input.setAttribute('aria-invalid','true');if(status)status.textContent=err.message;wsFocus(input);return;
+ }
+ input.removeAttribute('aria-invalid');
+ wsChange(f,k,val);
+ const key=JSON.stringify([student.id,it.id]),change=w.changes.get(key);
+ if(change){
+  busy=true;
+  const fields=wsScoreFields(),readonly=fields.map(el=>el.readOnly);
+  const selects=[...document.querySelectorAll('[data-v3361-status]')],disabled=selects.map(el=>el.disabled);
+  fields.forEach(el=>{el.readOnly=true;});selects.forEach(el=>{el.disabled=true;});
+  if(status)status.textContent='Punkte werden lokal gespeichert …';
+  try{
+   const next=await mutate(f,(rec,roster)=>C.saveWorksheetResults(rec,w.id,[change],roster));
+   if(!same(f)||f.ws!==w)return;
+   f.rec=next;window.SchulcockpitLebV3334?.adoptPrivate?.(next);w.changes.delete(key);w.dirty=w.changes.size>0;
+  }catch(err){
+   if(same(f)&&f.ws===w){input.setAttribute('aria-invalid','true');if(status)status.textContent='Nicht gespeichert: '+(err.message||err);wsFocus(input);}
+   return;
+  }finally{busy=false;fields.forEach((el,i)=>{el.readOnly=readonly[i];});selects.forEach((el,i)=>{el.disabled=disabled[i];});}
+ }
+ if(!same(f)||f.ws!==w||!input.isConnected)return;
+ const next=wsNextScore(input),open=wsScoreFields().some(el=>!el.disabled&&(el.value.trim()===''||!el.validity.valid));
+ if(status)status.textContent=(w.dirty?'Weitere ungespeicherte Änderungen. ':'')+(next?'Punktzahl lokal gespeichert.':open?'Keine weitere offene Punktezelle.':'Alle Punktezellen bearbeitet.');
+ if(next)wsFocus(next);
+}
 function wsChange(f,k,val){
  const w=f.ws,a=C.worksheets(f.rec,f.year,f.mode).find(x=>x.id===w.id),[si,ii]=k.split('|').map(Number),s=sheetStudents(f)[si],it=a?.items[ii];
  if(!s||!it)throw Error('Aufgabe oder Kind nicht verfügbar.');
@@ -253,7 +296,11 @@ function wireWorksheets(f,error){
   for(const b of document.querySelectorAll('[data-v3361-remove]'))b.addEventListener('click',()=>{if(w.draft.items.length>1){w.draft.items.splice(Number(b.dataset.v3361Remove),1);w.dirty=true;render();}});
  }
  if(w.kind==='scores'){
-  for(const el of document.querySelectorAll('[data-v3361-score]'))el.addEventListener('input',()=>{if(!busy){const val=el.validity.badInput?NaN:wsNumber(el.value);wsChange(f,el.dataset.v3361Score,val);}});
+  for(const el of wsScoreFields()){
+   el.addEventListener('input',()=>{if(!busy){el.removeAttribute('aria-invalid');const val=el.validity.badInput?NaN:wsNumber(el.value);wsChange(f,el.dataset.v3361Score,val);}});
+   el.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();if(!e.repeat)void wsEnter(f,el).catch(error);});
+  }
+  if(w.focusFirst){w.focusFirst=false;queueMicrotask(()=>{if(same(f)&&f.ws===w)wsFocus(wsScoreFields().find(el=>!el.disabled&&el.value.trim()===''));});}
   for(const el of document.querySelectorAll('[data-v3361-status]'))el.addEventListener('change',()=>{if(busy)return;const k=el.dataset.v3361Status,p=document.querySelector('[data-v3361-score="'+k+'"]');if(p){p.disabled=!!el.value;p.value='';}wsChange(f,k,el.value||null);});
  }
 }
