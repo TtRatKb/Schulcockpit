@@ -5,7 +5,15 @@
 const quality=SC_LESSON_QUALITY_V299,tag='[SC_MEDIA_V3366] ',P='http://schemas.openxmlformats.org/presentationml/2006/main',A='http://schemas.openxmlformats.org/drawingml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',REL='http://schemas.openxmlformats.org/package/2006/relationships';
 const str=(v,n=300)=>String(v??'').replace(/[\r\n]+/g,' ').trim().slice(0,n);
 const lines=v=>(Array.isArray(v)?v:[]).map(x=>str(x,500)).filter(Boolean);
-const parseNote=note=>{try{const line=String(note||'').split('\n').find(x=>x.startsWith(tag));return line?JSON.parse(line.slice(tag.length)):null;}catch{return null;}};
+const parseNote=note=>{try{
+ const line=String(note||'').split('\n').find(x=>x.startsWith(tag)),d=line?JSON.parse(line.slice(tag.length)):null;
+ if(!d)return null;
+ const common={questions:lines(d.questions),title:str(d.title,500)};
+ if(d.kind==='link'&&safe(d.url))return {kind:'link',url:safe(d.url),title:str(d.title,160),time:str(d.time,100),questions:common.questions};
+ if(d.kind==='image')return {kind:'image',...common};
+ if(d.kind==='compare'&&d.second)return {kind:'compare',...common,second:{hint:str(d.second.hint),source:safe(d.second.source),direct:safe(d.second.direct),rights:str(d.second.rights,200),material:str(d.second.material,400)}};
+ return null;
+ }catch{return null;}};
 const cleanNote=note=>String(note||'').split('\n').filter(x=>!x.startsWith(tag)).join('\n').trim();
 const withNote=(note,data)=>[cleanNote(note),tag+JSON.stringify(data)].filter(Boolean).join('\n');
 const safe=quality.safeUrl;
@@ -48,7 +56,7 @@ function localImage(name){
 function choices(){
  const counts=new Map();
  for(const m of state.materials)counts.set(m.title,(counts.get(m.title)||0)+1);
- return state.materials.filter(m=>counts.get(m.title)===1&&localImage(m.title)).sort((a,b)=>a.title.localeCompare(b.title,'de'));
+ return state.materials.filter(m=>counts.get(m.title)===1).map(m=>({m,v:(m.variants||[]).find(x=>hasStoredFile(x)&&/\.(png|jpe?g)$/i.test(x.fileName||''))})).filter(x=>x.v).sort((a,b)=>a.m.title.localeCompare(b.m.title,'de'));
 }
 const oldResolve=v13ResolveImage;
 v13ResolveImage=async function(sl){
@@ -94,7 +102,7 @@ function cards(l){
  const options=choices();
  function picker(sl,slot){
   const cur=selected(sl,slot);
-  return '<label>Vorhandenes Bild aus Material-Hub auswählen <select data-media-pick="'+esc(sl.id)+'" data-media-slot="'+slot+'" data-media-lesson="'+esc(l.id)+'"><option value="">Bild auswählen …</option>'+options.map(m=>'<option value="'+esc(m.title)+'" '+(m.title===cur?'selected':'')+'>'+esc(m.title)+' · '+esc(localImage(m.title).v.fileName)+'</option>').join('')+'</select></label>';
+  return '<label>Vorhandenes Bild aus Material-Hub auswählen <select data-media-pick="'+esc(sl.id)+'" data-media-slot="'+slot+'" data-media-lesson="'+esc(l.id)+'"><option value="">Bild auswählen …</option>'+options.map(({m,v})=>'<option value="'+esc(m.title)+'" '+(m.title===cur?'selected':'')+'>'+esc(m.title)+' · '+esc(v.fileName)+'</option>').join('')+'</select></label>';
  }
  return '<section class="panel"><h3>Medien &amp; Bildvergleich</h3>'+list.map(sl=>{
   const data=parseNote(sl.notes),q=imageQuestions(sl),head='<article class="panel"><strong>'+esc(sl.title||'Medienimpuls')+'</strong>';
@@ -126,8 +134,9 @@ v13PhysicalSlides=async function(l,layoutMap){
   const image=v13SlideKind(sl)==='bild'&&q.length;
   if(!data&&!image)return sl;
   if(data?.kind==='link'||data?.kind==='compare'||image){
-   const meta={...(data||{kind:'image'}),questions:q,title:sl.title||'Bildimpuls'};
-   return {...sl,notes:withNote(sl.notes,meta)};
+   const meta={...(data||{kind:'image'}),questions:q,title:data?.kind==='link'?(data.title||sl.title):sl.title||'Bildimpuls'};
+   const extra=data?.kind==='compare'?['Bild 2: '+data.second.hint,data.second.source?'Quelle Bild 2: '+data.second.source:'',data.second.rights?'Rechte Bild 2: '+data.second.rights:''].filter(Boolean).join('\n'):'';
+   return {...sl,notes:withNote([cleanNote(sl.notes),extra].filter(Boolean).join('\n'),meta)};
   }
   return sl;
  });
@@ -170,7 +179,7 @@ async function transform(entries){
   const m=path.match(/^ppt\/notesSlides\/notesSlide(\d+)\.xml$/);if(!m)continue;
   const n=m[1],note=parse(path);if(!note)continue;
   const marker=Array.from(note.getElementsByTagNameNS(A,'t')).find(el=>el.textContent.startsWith(tag));if(!marker)continue;
-  const data=parseNote(marker.textContent);if(!data)continue;
+  const data=parseNote(marker.textContent);if(!data){marker.parentNode.parentNode.remove();files.set(path,xml(note));continue;}
   marker.parentNode.parentNode.remove();
   const spath='ppt/slides/slide'+n+'.xml',rpath='ppt/slides/_rels/slide'+n+'.xml.rels',doc=parse(spath),rels=parse(rpath);if(!doc||!rels)continue;
   const tree=first(doc,P,'spTree');if(!tree)continue;
