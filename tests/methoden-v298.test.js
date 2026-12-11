@@ -71,7 +71,7 @@ const held={...previous,sequenceId:'old',title:'Gebete',phasePlan:[{title:'Top/F
 const next={...l,sequenceId:'new'};
 const hist=core.confirmedContext(next,[prev,held]);
 assert.match(hist,/Gebete/);assert.match(hist,/Top\/Flop/);assert.match(hist,/Nicht als erledigt markiert: Transfer/);
-assert.match(hist,/nicht als gehalten bestätigt/);assert.match(hist,/andere Reihe/);assert(!hist.includes('Schma Israel'));
+assert.match(hist,/nicht als gehalten bestätigt/);assert.match(hist,/anderen Reihe/);assert(!hist.includes('Schma Israel'));
 assert(!core.confirmedContext(next,[prev]).includes('Schma Israel'));
 assert.deepEqual(core.recent(next,[held,prev],all),['built:topflop']);
 const material={id:'m1',title:'Synagoge am Beispiel',variants:[{id:'v1',fileName:'synagoge.png'}]};
