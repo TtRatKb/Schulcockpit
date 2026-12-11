@@ -50,3 +50,17 @@ console.log('V0.33.58 G/M/S suggestions and preservation of manual grades: OK');
  assert.equal(C.gradeSuggestions(t,b,active).adjusted,6);
  console.log('V0.33.62: separate deadlines, excused/unknown/missing, combined cap, old grade preservation and roundtrip OK');
 }
+
+// V0.33.67: explicit checks and legacy one-point criteria preserve raw values and open state.
+{
+ const t=C.validate({...f,resultMode:'none',sections:[{id:'P',title:'Seiten',criteria:[{id:'P1',label:'Seite 1 vorhanden',type:'checkbox'},{id:'P2',label:'Seite 2 vorhanden',type:'points',max:1}]}]});
+ const [a,z]=C.criteria(t),b=C.blank();
+ assert.equal(C.isCheck(a),true);assert.equal(C.isCheck(z),true);
+ assert.equal(C.validValue(a,0),true);assert.equal(C.validValue(a,1),true);assert.equal(C.validValue(a,0.5),false);assert.equal(C.validValue(a,undefined),false);
+ assert.equal(C.validValue(z,0.5),true);assert.equal(C.progress(t,b).n,0);
+ b.values={P1:0,P2:1};assert.equal(C.progress(t,b).complete,true);
+ assert.deepEqual(C.validateRecord({...C.record(),template:t,students:{S1:b}}).students.S1.values,{P1:0,P2:1});
+ b.values.P2=0.5;assert.equal(C.validateRecord({...C.record(),template:t,students:{S1:b}}).students.S1.values.P2,0.5);
+ assert.throws(()=>C.validate({...t,sections:[{...t.sections[0],criteria:[{...a,max:2}]}]}));
+ console.log('V3367 checkbox values, open state, legacy partial points and backup compatibility OK');
+}

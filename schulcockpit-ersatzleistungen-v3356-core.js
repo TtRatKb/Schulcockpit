@@ -33,7 +33,7 @@ function validate(o){
     const seen=new Set();x.levels=c.levels.map(l=>{if(!dict(l)||!id(l.id)||seen.has(l.id))throw Error('Doppelte oder ungültige Stufe.');seen.add(l.id);return {id:l.id,label:str(l.label,100),shortLabel:str(l.shortLabel||l.label,25)};});
    }else if(c.type==='points'){
     if(!Number.isFinite(c.max)||c.max<=0||c.max>10000)throw Error('Ungültige Maximalpunktzahl.');x.max=c.max;
-   }else if(c.type!=='text')throw Error('Unbekannter Kriterientyp.');
+   }else if(c.type==='checkbox'){if(c.max!==undefined&&c.max!==1)throw Error('Ankreuzkriterien verwenden 0 oder 1.');x.max=1;}else if(c.type!=='text')throw Error('Unbekannter Kriterientyp.');
    if(c.phrases!==undefined){
     if(!Array.isArray(c.phrases)||c.phrases.length>60)throw Error('Zu viele Textbausteine.');
     x.phrases=c.phrases.map(p=>{
@@ -52,7 +52,8 @@ function validate(o){
 const blank=()=>({values:{},notes:{},sectionNotes:{},grades:{},finalGrade:'',status:'present'});
 const record=()=>({schema:RECORD,rev:0,template:null,students:{},library:[]});
 function criteria(t){return t.sections.flatMap(g=>g.criteria);}
-function validValue(c,v){if(c.type==='scale')return c.levels.some(l=>l.id===v);if(c.type==='points')return typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=c.max;return typeof v==='string'&&!!v.trim();}
+function isCheck(c){return c.type==='checkbox'||c.type==='points'&&c.max===1;}
+function validValue(c,v){if(c.type==='checkbox')return v===0||v===1;if(c.type==='scale')return c.levels.some(l=>l.id===v);if(c.type==='points')return typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=c.max;return typeof v==='string'&&!!v.trim();}
 function grade(v){return ['1','2','3','4','5','6'].includes(v);}
 function weighted(t,b){return t.resultMode==='weighted-grade'&&t.sections.every(g=>grade(b.grades[g.id]))?t.sections.reduce((n,g)=>n+Number(b.grades[g.id])*g.weight/100,0):null;}
 // V0.33.58: Suggestions only. G/M/S is an explicitly disclosed, non-binding
@@ -154,7 +155,7 @@ function pages(t,w,h){
  const chunks=t.sections.flatMap(g=>{const out=[];for(let i=0;i<g.criteria.length;i+=rows)out.push({group:g,criteria:g.criteria.slice(i,i+rows),last:i+rows>=g.criteria.length});return out;});
  const out=[];for(let i=0;i<chunks.length;i+=wide?2:1)out.push(chunks.slice(i,i+(wide?2:1)));return out;
 }
-return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,validValue,weighted,gradeSuggestions,applySuggestions,deliveryDefaults,deliveryPolicy,deliveryEntry,deliveryAdjustment,progress,addPhrase,suggestions,validateRecord,pages};
+return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,isCheck,validValue,weighted,gradeSuggestions,applySuggestions,deliveryDefaults,deliveryPolicy,deliveryEntry,deliveryAdjustment,progress,addPhrase,suggestions,validateRecord,pages};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_REPLACEMENT_V3356;
 if(typeof window!=='undefined')window.SchulcockpitReplacementV3356=SC_REPLACEMENT_V3356;

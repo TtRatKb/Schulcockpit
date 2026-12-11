@@ -22,7 +22,7 @@ try{
   pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m);}
   if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params?.exceptionDetails?.exception?.description||m.params?.exceptionDetails?.text);};
  await send('Runtime.enable');await send('Page.enable');
- await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});let rrReleaseReady=false;for(let rrWait=0;rrWait<200&&!rrReleaseReady;rrWait++){rrReleaseReady=await evaluate("document.readyState==='complete'&&typeof window.SchulcockpitReplacementWorkspaceV3356==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.66')");if(!rrReleaseReady)await sleep(100);}if(!rrReleaseReady)throw Error('Release V0.33.66 did not finish loading.');
+ await send('Page.navigate',{url:'http://127.0.0.1:8768/index.html'});let rrReleaseReady=false;for(let rrWait=0;rrWait<200&&!rrReleaseReady;rrWait++){rrReleaseReady=await evaluate("document.readyState==='complete'&&typeof window.SchulcockpitReplacementWorkspaceV3356==='object'&&document.querySelector('.brand small')?.textContent.includes('V0.33.67')");if(!rrReleaseReady)await sleep(100);}if(!rrReleaseReady)throw Error('Release V0.33.67 did not finish loading.');
  let ready=false;for(let i=0;i<200&&!ready;i++){ready=await evaluate("typeof SchulcockpitCourseDeltaV3348==='object'&&v186Ready");if(!ready)await sleep(100);}
  if(!ready){const loaded=await evaluate("[...document.scripts].slice(-8).map(x=>x.src)");throw Error('V3348 nicht geladen; '+JSON.stringify({loaded,exceptions}));}
  const first=await evaluate(`(async()=>{
@@ -66,7 +66,7 @@ try{
   return {restored,resumed,stale,rawKept,removed,closed:modal===null,
    version:document.querySelector('.brand small').textContent};
  })()`);
- if(!Object.values(second).every(Boolean)||!second.version.includes('V0.33.66')){
+ if(!Object.values(second).every(Boolean)||!second.version.includes('V0.33.67')){
   console.log('::error title=V3352 browser result::'+JSON.stringify(second));throw Error(JSON.stringify(second));
  }
  console.log('V3352 browser: course delta draft survives reload, detects stale base and discards cleanly OK');
