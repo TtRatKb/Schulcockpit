@@ -58,9 +58,27 @@ console.log('V0.33.58 G/M/S suggestions and preservation of manual grades: OK');
  assert.equal(C.isCheck(a),true);assert.equal(C.isCheck(z),true);
  assert.equal(C.validValue(a,0),true);assert.equal(C.validValue(a,1),true);assert.equal(C.validValue(a,0.5),false);assert.equal(C.validValue(a,undefined),false);
  assert.equal(C.validValue(z,0.5),true);assert.equal(C.progress(t,b).n,0);
- b.values={P1:0,P2:1};assert.equal(C.progress(t,b).complete,true);
+ b.values={P1:0,P2:1};assert.equal(C.progress(t,b).complete,false); // missing page remains pending
  assert.deepEqual(C.validateRecord({...C.record(),template:t,students:{S1:b}}).students.S1.values,{P1:0,P2:1});
  b.values.P2=0.5;assert.equal(C.validateRecord({...C.record(),template:t,students:{S1:b}}).students.S1.values.P2,0.5);
  assert.throws(()=>C.validate({...t,sections:[{...t.sections[0],criteria:[{...a,max:2}]}]}));
  console.log('V3367 checkbox values, open state, legacy partial points and backup compatibility OK');
+}
+
+// V3368: page presence, completion and explicit barred make-up are distinct.
+{
+ const t=C.validate({...f,resultMode:'none',sections:[{id:'P',title:'Seiten',criteria:[{id:'P1',label:'Seite 1 vorhanden',type:'checkbox'},{id:'P2',label:'Seite 2 vorhanden',type:'points',max:1},{id:'P3',label:'Seite 3 vorhanden',type:'checkbox'},{id:'P4',label:'Inhalt',type:'points',max:3},{id:'P5',label:'Andere Ja-Nein-Frage',type:'checkbox'}]}]});
+ const [a,z,m,p,q]=C.criteria(t),b=C.blank();
+ assert.equal(C.reworkRows(t,b).length,5);
+ b.values={P1:0,P4:2,P5:0};C.setPageWork(z,b,'unfinished');C.setPageWork(m,b,'noMakeup');
+ assert.equal(b.values.P2,1);assert.equal(b.values.P3,0);
+ assert.deepEqual(C.reworkRows(t,b).map(r=>[r.id,r.state]),[['P1','missing'],['P2','unfinished'],['P3','noMakeup']]);
+ assert.equal(C.progress(t,b).pending,2);assert.equal(C.progress(t,b).complete,false);
+ const r=C.validateRecord({...C.record(),template:t,students:{S1:b}});assert.deepEqual(r.students.S1.pageWork,{P2:'unfinished',P3:'noMakeup'});
+ assert.throws(()=>C.validateRecord({...r,students:{S1:{...b,values:{...b.values,P2:0}}}}));
+ C.clearPageWork(b,'P2');b.values.P1=1;assert.equal(C.progress(t,b).complete,true);
+ assert.equal(C.reworkRows(t,b)[0].state,'noMakeup');C.setPageWork(m,b,'noMakeup');assert.equal(b.values.P3,undefined);assert.equal(C.progress(t,b).complete,false);
+ assert.equal(C.pageState(z,{...b,values:{P2:0.5}}),'partialPoints');
+ assert.throws(()=>C.setPageWork(q,b,'unfinished'));
+ console.log('V3368 page work, no-makeup, open/assessed and record validation OK');
 }
