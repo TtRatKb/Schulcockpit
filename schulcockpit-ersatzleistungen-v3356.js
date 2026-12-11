@@ -137,18 +137,21 @@ function deliveryPanel(f,b){
 const workLabels={missing:'Fehlt – nacharbeiten',unfinished:'Vorhanden – beenden',noMakeup:'Anwesend, nicht bearbeitet – keine Nacharbeit',open:'Noch nicht kontrolliert / bewertet'};
 function workLegend(t){return C.criteria(t).some(C.isPageCheck)?'<p class="rr-work-legend"><strong>Seiten:</strong> ✓ fertig · ✕ fehlt (nacharbeiten) · ◐ unfertig (beenden) · ⊘ anwesend, nicht gemacht (keine Nacharbeit)</p>':'';}
 function workOverview(f){
- const t=f.rec.template;
- const list=f.roster.filter(s=>value(f,s.id).status==='present').map(s=>({s,b:value(f,s.id),p:studentProgress(f,s),rows:C.reworkRows(t,value(f,s.id))}));
- const begun=list.filter(x=>x.p.started&&!x.p.complete),blocked=list.filter(x=>x.rows.some(r=>r.state==='noMakeup'));
- const parts=(x,states)=>states.map(st=>{
-  const rows=x.rows.filter(r=>r.state===st);
-  if(!rows.length)return '';
-  return '<div class="rr-work-part" data-rr-work-category="'+st+'"><strong>'+e(workLabels[st])+' ('+rows.length+')</strong><ul>'+rows.map(r=>'<li><button class="rr-work-link" type="button" data-rr-work-student="'+e(x.s.id)+'" data-rr-work-criterion="'+e(r.id)+'">'+e(r.section+' · '+r.label)+'</button>'+(r.note?'<small>'+e(r.note)+'</small>':'')+'</li>').join('')+'</ul></div>';
- }).join('');
- const card=(x,states)=>'<article class="rr-work-card" data-rr-work-child="'+e(x.s.id)+'"><header><button type="button" data-rr-jump="'+e(x.s.id)+'">'+e(x.s.name)+'</button><small>'+x.p.n+'/'+x.p.total+' bewertet</small></header>'+parts(x,states)+(states.includes('open')&&!x.rows.some(r=>states.includes(r.state))?'<p>Keine offenen Kriterien; Teil- oder Gesamtnote prüfen.</p>':'')+'</article>';
- return '<section class="rr-setup rr-work-overview"><div class="rr-note-head"><h3>Nacharbeitsübersicht · '+begun.length+' begonnen</h3>'+button('Weiter korrigieren','data-rr-action="correct"')+'</div><p>Fehlende und unfertige Seiten sind Nacharbeitsaufträge. Noch nicht kontrollierte Kriterien sind keine bestätigten Schüleraufträge. Explizit ausgeschlossene Nacharbeit wird separat angezeigt.</p>'+
- '<h4>Nacharbeiten / noch prüfen</h4>'+(begun.map(x=>card(x,['missing','unfinished','open'])).join('')||'<p>Keine begonnenen Bewertungen mit offenen Aufgaben.</p>')+
- '<h4>Keine Nacharbeit erlaubt · '+blocked.length+' Kinder</h4>'+(blocked.map(x=>card(x,['noMakeup'])).join('')||'<p>Keine Seiten entsprechend markiert.</p>')+'</section>';
+ const t=f.rec.template,criteria=C.criteria(t),byId=new Map(criteria.map(c=>[c.id,c]));
+ const list=f.roster.filter(s=>value(f,s.id).status==='present').map(s=>({s,rows:C.reworkRows(t,value(f,s.id)).filter(r=>['missing','unfinished','noMakeup'].includes(r.state))})).filter(x=>x.rows.length);
+ const short=r=>{
+  const c=byId.get(r.id),label=c?.shortLabel||r.label;
+  // Preserve the actual criterion identity even when two short labels match.
+  return criteria.filter(x=>(x.shortLabel||x.label)===label).length>1?r.section+' · '+label:label;
+ };
+ const part=(x,st)=>{
+  const rows=x.rows.filter(r=>r.state===st);if(!rows.length)return '';
+  return '<div class="rr-work-line" data-rr-work-category="'+st+'">'+(st==='missing'?'<small>Fehlt: </small>':st==='unfinished'?'<small>Beenden: </small>':'')+rows.map(r=>'<button class="rr-work-link" type="button" title="'+e(r.section+' · '+r.label)+'" data-rr-work-student="'+e(x.s.id)+'" data-rr-work-criterion="'+e(r.id)+'">'+e(short(r))+'</button>').join('<span class="rr-work-sep">, </span>')+'</div>';
+ };
+ const need=list.filter(x=>x.rows.some(r=>r.state!=='noMakeup')).length,blocked=list.filter(x=>x.rows.some(r=>r.state==='noMakeup')).length;
+ return '<section class="rr-setup rr-work-overview"><div class="rr-note-head"><h3>Nacharbeit · '+e(cls(f.a.classId)?.name||'')+'</h3>'+button('Weiter korrigieren','data-rr-action="correct"')+'</div>'+
+ '<p class="rr-work-summary">'+need+' mit Nacharbeit · '+blocked+' trotz Anwesenheit nicht bearbeitet</p>'+
+ (list.length?'<table class="rr-work-table"><colgroup><col style="width:25%"><col style="width:40%"><col style="width:35%"></colgroup><thead><tr><th>Kind</th><th>Nacharbeiten / beenden</th><th>Anwesend, nicht bearbeitet<br><small>Keine Nacharbeit</small></th></tr></thead><tbody>'+list.map(x=>'<tr data-rr-work-child="'+e(x.s.id)+'"><th scope="row"><button class="rr-work-link" type="button" data-rr-jump="'+e(x.s.id)+'">'+e(x.s.name)+'</button></th><td>'+(part(x,'missing')+part(x,'unfinished')||'–')+'</td><td>'+(part(x,'noMakeup')||'–')+'</td></tr>').join('')+'</tbody></table>':'<p>Keine eingetragenen Nacharbeiten oder ausgeschlossenen Seiten.</p>')+'</section>';
 }
 function correct(f){
  if(!f.rec.template)return setup(f);
@@ -305,7 +308,7 @@ const prevWire=wire;wire=function(){
   const host=q('.v214-workspace-head');if(host&&!q('[data-rr-open]',host)){const b=document.createElement('button');b.type='button';b.className='secondary';b.dataset.rrOpen=v200Eval.assessmentId;b.textContent='Bewertungsraster / Ersatzleistung';b.onclick=()=>void open(b.dataset.rrOpen);host.append(b);}
  }
 };
-const prevRender=render;render=function(){prevRender();const el=q('.brand small');if(el)el.textContent=state.settings.schoolYear+' · V0.33.68';};
+const prevRender=render;render=function(){prevRender();const el=q('.brand small');if(el)el.textContent=state.settings.schoolYear+' · V0.33.69';};
 window.SchulcockpitReplacementWorkspaceV3356={open,recordKey};
 window.addEventListener('resize',()=>{const f=current();if(f?.mode==='correct'&&!document.activeElement?.matches('[data-rr-note],[data-rr-points]'))paint(f);});
 window.addEventListener('beforeunload',ev=>{if(flow&&flow.saved<flow.edit){ev.preventDefault();ev.returnValue='';}});
