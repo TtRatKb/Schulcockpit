@@ -34,6 +34,7 @@ function validate(o){
    }else if(c.type==='points'){
     if(!Number.isFinite(c.max)||c.max<=0||c.max>10000)throw Error('Ungültige Maximalpunktzahl.');x.max=c.max;
    }else if(c.type==='checkbox'){if(c.max!==undefined&&c.max!==1)throw Error('Ankreuzkriterien verwenden 0 oder 1.');x.max=1;}else if(c.type!=='text')throw Error('Unbekannter Kriterientyp.');
+   if(c.trackPageWork===true){if(!isCheck(x))throw Error('Seiten-Nacharbeit benötigt ein Ankreuz- oder 1-Punkt-Kriterium.');x.trackPageWork=true;}
    if(c.phrases!==undefined){
     if(!Array.isArray(c.phrases)||c.phrases.length>60)throw Error('Zu viele Textbausteine.');
     x.phrases=c.phrases.map(p=>{
@@ -53,6 +54,30 @@ const blank=()=>({values:{},notes:{},sectionNotes:{},grades:{},finalGrade:'',sta
 const record=()=>({schema:RECORD,rev:0,template:null,students:{},library:[]});
 function criteria(t){return t.sections.flatMap(g=>g.criteria);}
 function isCheck(c){return c.type==='checkbox'||c.type==='points'&&c.max===1;}
+function isPageCheck(c){return isCheck(c)&&(c.trackPageWork===true||/seite|faltbuch|vorhanden|vollständigkeit|enthalten/i.test(c.label+' '+c.shortLabel));}
+function pageState(c,b){
+ if(!isPageCheck(c))return '';
+ const v=b.values[c.id],flag=b.pageWork?.[c.id];
+ if(flag==='unfinished'&&v===1)return 'unfinished';
+ if(flag==='noMakeup'&&v===0)return 'noMakeup';
+ if(v===0)return 'missing';
+ if(v===1)return 'done';
+ return validValue(c,v)?'partialPoints':'open';
+}
+function clearPageWork(b,cid){if(b.pageWork){delete b.pageWork[cid];if(!Object.keys(b.pageWork).length)delete b.pageWork;}}
+function setPageWork(c,b,status){
+ if(!isPageCheck(c)||!['unfinished','noMakeup'].includes(status))throw Error('Ungültiger Seitenstatus.');
+ if(b.pageWork?.[c.id]===status){clearPageWork(b,c.id);delete b.values[c.id];return b;}
+ (b.pageWork||={})[c.id]=status;b.values[c.id]=status==='unfinished'?1:0;return b;
+}
+function reworkRows(t,b){
+ const rows=[];
+ for(const g of t.sections)for(const c of g.criteria){
+  const state=isPageCheck(c)?pageState(c,b):validValue(c,b.values[c.id])?'done':'open';
+  if(['missing','unfinished','noMakeup','open'].includes(state))rows.push({id:c.id,section:g.title,label:c.label,state,note:b.notes[c.id]||''});
+ }
+ return rows;
+}
 function validValue(c,v){if(c.type==='checkbox')return v===0||v===1;if(c.type==='scale')return c.levels.some(l=>l.id===v);if(c.type==='points')return typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=c.max;return typeof v==='string'&&!!v.trim();}
 function grade(v){return ['1','2','3','4','5','6'].includes(v);}
 function weighted(t,b){return t.resultMode==='weighted-grade'&&t.sections.every(g=>grade(b.grades[g.id]))?t.sections.reduce((n,g)=>n+Number(b.grades[g.id])*g.weight/100,0):null;}
@@ -107,8 +132,9 @@ function applySuggestions(t,b,policy=deliveryDefaults()){
 }
 function progress(t,b){
  const all=criteria(t),n=all.filter(c=>validValue(c,b.values[c.id])).length;
- const complete=b.status==='present'&&n===all.length&&(t.resultMode!=='weighted-grade'||(weighted(t,b)!==null&&grade(b.finalGrade)));
- return {n,total:all.length,complete,started:n>0||Object.values(b.notes).some(Boolean)||Object.values(b.sectionNotes).some(Boolean)||Object.values(b.grades).some(Boolean)||!!b.finalGrade};
+ const pending=reworkRows(t,b).filter(r=>r.state==='missing'||r.state==='unfinished').length;
+ const complete=b.status==='present'&&n===all.length&&!pending&&(t.resultMode!=='weighted-grade'||(weighted(t,b)!==null&&grade(b.finalGrade)));
+ return {n,total:all.length,pending,complete,started:n>0||Object.values(b.notes).some(Boolean)||Object.values(b.sectionNotes).some(Boolean)||Object.values(b.grades).some(Boolean)||!!b.finalGrade};
 }
 function normalized(s){return String(s||'').trim().toLocaleLowerCase('de-DE').replace(/\s+/g,' ');}
 function addPhrase(lib,c,level,text,generic=false){
@@ -138,6 +164,15 @@ function validateRecord(r){
   for(const [k,v] of Object.entries(b.sectionNotes)){if(!groups.some(x=>x.id===k))throw Error('Unbekannter Bereich.');next.sectionNotes[k]=str(v,4000,true);}
   for(const [k,v] of Object.entries(b.grades)){if(t.resultMode!=='weighted-grade'||!groups.some(x=>x.id===k)||!grade(v))throw Error('Ungültige Teilnote.');next.grades[k]=v;}
   if(b.finalGrade!==''&&(t.resultMode!=='weighted-grade'||!grade(b.finalGrade)))throw Error('Ungültige Gesamtnote.');
+  if(b.pageWork!==undefined){
+   if(!dict(b.pageWork))throw Error('Ungültige Seitenstatus.');
+   next.pageWork={};
+   for(const [k,v] of Object.entries(b.pageWork)){
+    const c=all.find(x=>x.id===k);
+    if(!c||!isPageCheck(c)||!['unfinished','noMakeup'].includes(v)||next.values[k]!==(v==='unfinished'?1:0))throw Error('Seitenstatus passt nicht zum Kriterium.');
+    next.pageWork[k]=v;
+   }
+  }
   if(b.delivery!==undefined){
    if(!dict(b.delivery))throw Error('Ungültige Abgabehistorie.');
    next.delivery={};
@@ -155,7 +190,7 @@ function pages(t,w,h){
  const chunks=t.sections.flatMap(g=>{const out=[];for(let i=0;i<g.criteria.length;i+=rows)out.push({group:g,criteria:g.criteria.slice(i,i+rows),last:i+rows>=g.criteria.length});return out;});
  const out=[];for(let i=0;i<chunks.length;i+=wide?2:1)out.push(chunks.slice(i,i+(wide?2:1)));return out;
 }
-return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,isCheck,validValue,weighted,gradeSuggestions,applySuggestions,deliveryDefaults,deliveryPolicy,deliveryEntry,deliveryAdjustment,progress,addPhrase,suggestions,validateRecord,pages};
+return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,isCheck,isPageCheck,pageState,clearPageWork,setPageWork,reworkRows,validValue,weighted,gradeSuggestions,applySuggestions,deliveryDefaults,deliveryPolicy,deliveryEntry,deliveryAdjustment,progress,addPhrase,suggestions,validateRecord,pages};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_REPLACEMENT_V3356;
 if(typeof window!=='undefined')window.SchulcockpitReplacementV3356=SC_REPLACEMENT_V3356;
