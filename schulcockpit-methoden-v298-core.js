@@ -64,7 +64,8 @@ function recent(lesson,lessons,methods,count=5){
     l.date<lesson.date&&l.status==='done').sort((a,b)=>b.date.localeCompare(a.date))
   .slice(0,count).flatMap(l=>{
    const full=(l.phasePlan||[]).map(p=>p.title+' '+p.details).join(' ').toLowerCase();
-   return (methods||[]).filter(m=>full.includes(m.title.toLowerCase())).map(m=>m.id);
+   return (methods||[]).filter(m=>full.includes(m.title.toLowerCase())||
+    (m.id==='built:topflop'&&/\btop\s*(?:oder|\/|-|–)?\s*flop\b/i.test(full))).map(m=>m.id);
   });
 }
 function grade(course){
@@ -92,6 +93,45 @@ function methodPrompt(m){
  return '- '+m.title+' ('+m.id+'): '+m.description+
   (m.when?' Geeignet, wenn: '+m.when:'')+(m.avoid?' Ungeeignet, wenn: '+m.avoid:'');
 }
-return {PHASES,SUBJECTS,defaults,subject,clean,valid,recent,recommended,methodPrompt,grade,isTopFlop};
+// An example describes the schema, not a suggested sequence of slides.
+function neutralSchema(prompt){
+ return prompt.replace(/(<SCHULCOCKPIT_IMPORT>\s*)(\{[\s\S]*?\})(\s*<\/SCHULCOCKPIT_IMPORT>)/i,(match,start,body,end)=>{
+  let data;try{data=JSON.parse(body);}catch{return match;}
+  if(!/^schulcockpit\.lesson\./.test(data.schema||'')||!Array.isArray(data.slides))return match;
+  const neutral={...data,phases:[],slides:[],materials:[],prepTasks:[]};
+  return start+JSON.stringify(neutral,null,2)+end;
+ });
+}
+function confirmedContext(l,lessons,isCanceled=()=>false){
+ const prior=(lessons||[]).filter(x=>x.classId===l.classId&&x.id!==l.id&&x.date<l.date)
+  .sort((a,b)=>b.date.localeCompare(a.date));
+ const held=prior.find(x=>x.status==='done'&&!isCanceled(x));
+ const unconfirmed=prior[0]&&prior[0]!==held;
+ if(!held)return 'Keine frühere gehaltene Stunde bestätigt. '+(unconfirmed?'Der letzte Termin ('+prior[0].date+') ist nicht als gehalten bestätigt. ':'')+'Kein neues Vorwissen aus bloßen Sollplänen ableiten.';
+ const open=(held.phasePlan||[]).filter(p=>!p.done&&p.title).map(p=>p.title);
+ const complete=(held.phasePlan||[]).filter(p=>p.done&&p.title).map(p=>p.title);
+ const r=held.reflection||{};
+ return [
+  'Zuletzt als gehalten dokumentiert: '+held.date+' · '+(held.title||'ohne Titel'),
+  'Explizit erledigte Phasen: '+(complete.join('; ')||'keine markiert (nicht automatisch als erledigt behandeln)'),
+  'Nicht als erledigt markiert: '+(open.join('; ')||'keine'),
+  'Zeit: '+(r.timing||'nicht angegeben'),'Lernstand: '+(r.learning||'nicht angegeben'),
+  'Verlauf: '+(r.mood||'nicht angegeben'),'Optionale Notiz: '+(r.note||'keine'),
+  ...(unconfirmed?['Der jüngere Termin '+prior[0].date+' ist nicht als gehalten bestätigt. Daraus kein Vorwissen ableiten.']:[]),
+  ...(l.sequenceId&&held.sequenceId&&l.sequenceId!==held.sequenceId?['Die heutige Stunde gehört zu einer anderen Reihe als die zuletzt gehaltene Stunde. Kein fachfremdes Wiederholungsquiz; Einstieg direkt ins heutige Thema.']:[])
+ ].join('\n');
+}
+function exactImageTitles(active,materials){
+ const all=materials||[],counts=new Map();
+ for(const m of all)counts.set(m.title,(counts.get(m.title)||0)+1);
+ return (active||[]).filter(f=>/\.(png|jpe?g)$/i.test(f.name||'')).flatMap(f=>{
+  const m=all.find(x=>x.id===f.materialId);
+  if(!m?.title||counts.get(m.title)!==1)return [];
+  const variants=(m.variants||[]).filter(v=>!v._v183obsolete&&/\.(png|jpe?g)$/i.test(v.fileName||''));
+  if(variants.length!==1||variants[0].id!==f.variantId)return [];
+  return [{title:m.title,name:f.name}];
+ }).filter((x,i,a)=>a.findIndex(y=>y.title===x.title)===i);
+}
+return {PHASES,SUBJECTS,defaults,subject,clean,valid,recent,recommended,methodPrompt,grade,isTopFlop,neutralSchema,confirmedContext,exactImageTitles};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_METHOD_BANK_V298;

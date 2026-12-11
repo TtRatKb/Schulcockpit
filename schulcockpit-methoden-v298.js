@@ -157,6 +157,8 @@ const beforePrompt=concretePlanningPromptV12;
 concretePlanningPromptV12=function(l){
  let prompt=beforePrompt(l),c=cls(l.classId),all=methods();
  // The schema example is illustrative, not an ordered slide checklist.
+ prompt=core.neutralSchema(prompt);
+ prompt=prompt.replace(/(## Letzter tatsächlicher Stand\n)[\s\S]*?(?=\n\n## |$)/,(_match,heading)=>heading+core.confirmedContext(l,state.lessons,typeof v180Canceled==='function'?v180Canceled:()=>false));
  prompt=prompt.replace(/^[ \t]*\{"type":"topflop","statement":"\.\.\.","answer":"top","correction":""\},\r?\n/gm,'');
  prompt=prompt.replace(/^[ \t]*\{"type":"arbeitsauftrag_schritte","steps":\["1\. \.\.\.","2\. \.\.\."\],"socialForm":"EA","time":"20 Min\.","material":"AH \/ Buch \/ Zusatz"\},\r?\n/gm,'');
  prompt=prompt.replace('inkl. Top/Flop-Fragen, Impulse, Arbeitsaufträge, Sicherungsfolie etc., wo passend','mit dem passenden Einstieg, Arbeitsauftrag und ggf. Sicherungsfolie');
@@ -165,6 +167,7 @@ concretePlanningPromptV12=function(l){
  const prefs=l.methodPreferencesV298||{};
  const section='\n\n## Methodenbibliothek – passendes Unterrichtsdesign, nicht Methoden-Bingo\n'+
  'Wähle für jede Phase eine fachlich sinnvolle Methode aus meiner Bibliothek; du musst nicht alle nutzen. '+
+ 'Das JSON-Beispiel zeigt nur die Struktur. Fülle phases und slides mit der tatsächlich nötigen Planung; leere Beispielarrays sind KEINE Aufforderung, Folien oder Unterrichtsphasen wegzulassen. Es ist keine feste Abfolge von Folientypen vorgegeben. '+
  'Keine Methode allein zur Abwechslung oder wegen ihres Namens einsetzen. Prüfe Material, Vorwissen, '+
  'Altersstufe, Zeit, Differenzierung und Lernziel. Vermeide insbesondere Expertenpuzzle/Stationen, '+
  'wenn nur ein einheitliches Arbeitsblatt vorliegt oder kein Material für unterschiedliche Teilperspektiven verfügbar ist.\n'+
@@ -215,9 +218,9 @@ concretePlanningPromptV12=function(l){
  'Stelle den Bildvorschlag zusätzlich außerhalb des JSON mit gewünschter Folienposition vor. '+
  'Wenn du für diese Planung wirklich auf ein Bild angewiesen bist, benenne die fehlende Datei '+
  'als konkrete Vorbereitungsaufgabe, bevor du die PPT erzeugst.\n';
- const localImages=window.SchulcockpitWorksheetChoiceV276?.activeFiles?.(l)?.filter(f=>/\.(png|jpe?g)$/i.test(f.name)||false)||[];
+ const localImages=core.exactImageTitles(window.SchulcockpitWorksheetChoiceV276?.activeFiles?.(l)||[],state.materials||[]);
  const imageList='\nBereits lokal als aktives Stundenmaterial verfügbare Bilder: '+
-  (localImages.length?localImages.map(f=>f.name).join(' · '):'keine bestätigten Bilder')+
+  (localImages.length?localImages.map(f=>'imageMaterial: '+JSON.stringify(f.title)+' (Datei: '+f.name+')').join(' · '):'keine eindeutig zuordenbaren Bilder')+
   '. Für Bildimpulse nur tatsächlich vorhandene, eindeutig zugeordnete PNG/JPG verwenden.\n';
  const token='Danach hänge GENAU EINEN maschinenlesbaren Block an:';
  const i=prompt.indexOf(token);
