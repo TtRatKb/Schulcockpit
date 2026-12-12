@@ -98,3 +98,24 @@ console.log('V0.33.58 G/M/S suggestions and preservation of manual grades: OK');
  const second=C.revise(revised,next,'now');assert.equal(second.revisionsV3371.length,2);assert.equal(second.revisionsV3371[1].snapshot.revisionsV3371,undefined);
  console.log('V3371: rubric revision preserves page work, values, archive and backup');
 }
+
+// V3372: sentence counts are one criterion, page gates and explicit no-makeup.
+{
+ const levels=[{id:'E',label:'Erfüllt'},{id:'TE',label:'Teilweise erfüllt'},{id:'NNE',label:'Noch nicht erfüllt'}].map(l=>({...l,shortLabel:l.id}));
+ const link={id:'ile-2627-h1-r5-05',text:'Du kannst existenzielle Herausforderungen benennen.',presenceId:'P1',reachedMinPct:70,partialMinPct:50};
+ const t=C.validate({...f,resultMode:'none',sections:[{id:'P',title:'Hirten',competencyLink:link,criteria:[{id:'P1',label:'Seite vorhanden',type:'points',max:1},{id:'P2',label:'Mindestens drei Sätze vorhanden',type:'points',max:1,sentenceMinimum:3},{id:'P3',label:'Herausforderung',type:'scale',levels}]}]});
+ const b=C.blank(),g=t.sections[0];b.values={P1:1,P2:1/3,P3:'E'};
+ assert.equal(C.sentenceCount(b.values.P2),1);assert.equal(C.competencyProposal(t,g,b).status,'TE');
+ b.values.P2=2/3;assert.equal(C.competencyProposal(t,g,b).status,'E');
+ b.values.P2=0;assert.equal(C.competencyProposal(t,g,b),null);assert.equal(C.progress(t,b).complete,false);assert.equal(C.reworkRows(t,b).find(r=>r.id==='P2').state,'open');
+ b.values.P2=1;assert.equal(C.competencyProposal(t,g,b).status,'E');
+ C.setPageWork(g.criteria[0],b,'unfinished');assert.equal(C.competencyProposal(t,g,b),null);
+ C.setPageWork(g.criteria[0],b,'noMakeup');assert.equal(C.competencyProposal(t,g,b).status,'NNE');
+ const r=C.validateRecord({...C.record(),template:t,students:{S1:b}});assert.equal(r.template.sections[0].competencyLink.id,link.id);assert.equal(r.template.sections[0].criteria[1].sentenceMinimum,3);
+ assert.equal(C.competencyRows(t,r.students,[{id:'S1'}],[{id:link.id,text:link.text}]).length,1);
+ assert.equal(C.competencyRows(t,r.students,[{id:'S1'}],[{id:link.id,text:'wrong'}]).length,0);
+ assert.equal(C.competencyRows(t,r.students,[{id:'S1',learningSupport:true}],[{id:link.id,text:link.text}]).length,0);
+ const prior=C.clone(t);delete prior.sections[0].competencyLink;delete prior.sections[0].criteria[1].sentenceMinimum;
+ const old=C.validateRecord({...C.record(),template:prior,students:{S1:b}});assert.equal(C.revisionPlan(old,t).kept.length,3);assert.deepEqual(C.revise(old,t,'now').students.S1.pageWork,b.pageWork);
+ console.log('V3372 sentence counts and ILE proposals: OK');
+}
