@@ -28,7 +28,7 @@ async function load(f){
   if(raw?.schema&&raw.schema!=='schulcockpit.private-leb-competencies.v1')throw Error('Unbekanntes Format privater LEB-Daten.');
   f.rec=raw?.schema==='schulcockpit.private-leb-competencies.v1'?raw:base.blank(f.cid);C.validate(f.rec);
   if(f.rec.classId!==f.cid)throw Error('Privater Datensatz gehört zu einem anderen Kurs.');
-  f.ctx=c;f.examRows=[];f.mappingRows=[];f.issues={unlinked:0,open:0,variant:0,unmapped:0};f.loadError='';
+  f.ctx=c;f.examRows=[];f.replacementRows=[];f.mappingRows=[];f.issues={unlinked:0,open:0,variant:0,unmapped:0};f.loadError='';
   if(f.rec.activated){
    for(const a of c.exams){
     const p=await v200PrivateGet(a.id);
@@ -36,6 +36,14 @@ async function load(f){
     f.mappingRows.push(...C.mappingRows(a,p,c.catalog,projection(c)));
     const r=C.examRows(a,p,f.roster,c.catalog,SC_GRADING_V267.compute,v200StatusFor,projection(c));
     f.examRows.push(...r.rows);for(const k of Object.keys(f.issues))f.issues[k]+=r.issues[k];
+    if(c.ile&&window.SchulcockpitReplacementV3356){
+     const key='__sc_replacement_v3356__:'+a.id,raw=await v200PrivateGet(key);
+     if(!same(f)||n!==ticket)return;
+     if(raw?.classId===f.cid&&raw.sourceAssessmentId===a.id&&raw.replacementRubricV3356){
+      const R=window.SchulcockpitReplacementV3356,rec=R.validateRecord(raw.replacementRubricV3356);
+      f.replacementRows.push(...R.competencyRows(rec.template,rec.students,f.roster,c.catalog).map(x=>({...x,date:a.date,title:a.title||rec.template.title,assessmentId:a.id})));
+     }
+    }
    }
   }
   f.liveByKey=new Map();for(const r of f.examRows){const k=r.competencyId+'|'+r.studentId,ls=f.liveByKey.get(k)||[];ls.push(r);f.liveByKey.set(k,ls);}
@@ -62,6 +70,7 @@ function available(f){
 function coverageLabel(f,c){
  const x=f.ctx.coverage.get(c.id)||{};
  const labels=[];
+ if(f.ctx.ile&&(f.replacementRows||[]).some(r=>r.competencyId===c.id))return 'ILE · Ersatzleistungsnachweis vorhanden';
  if(f.ctx.ile)return f.examRows.some(r=>r.competencyId===c.id)?'ILE · Klassenarbeits-Teilnachweis vorhanden':'ILE · verbindliche Bewertung, Unterrichtsstand separat prüfen';
  if(x.secured)labels.push('Im Unterricht gesichert');
  else if(x.taught)labels.push('Ist: bearbeitet');
@@ -78,13 +87,14 @@ function options(f,cs){
  return [...groups].map(([t,list])=>'<optgroup label="'+safe(t)+'">'+list.map(c=>'<option value="'+safe(c.id)+'" '+(c.id===f.comp?'selected':'')+'>'+safe(c.text)+'</option>').join('')+'</optgroup>').join('');
 }
 function history(f,c,s){
- const manual=C.manual(f.rec,f.year,c.id,s.id),exam=live(f,c.id,s.id),ev=evid(f,c.id,s.id),ws=sheetRows(f,c.id,s.id);
+ const manual=C.manual(f.rec,f.year,c.id,s.id),exam=live(f,c.id,s.id),ev=evid(f,c.id,s.id),ws=sheetRows(f,c.id,s.id),rr=(f.replacementRows||[]).filter(r=>r.competencyId===c.id&&r.studentId===s.id);
  return '<div style="display:grid;gap:5px">'+
  exam.map(r=>'<div>'+chips(r.status)+' <small>'+safe(r.date)+' · '+safe(r.title)+(r.variant?' · '+safe(r.variant):'')+' · Teilnachweis<br>'+safe(r.rubricText)+'</small></div>').join('')+
  ev.map(r=>'<div>'+chips(r.status)+' <small>'+safe(r.date||'Ohne Datum')+' · '+safe(r.title)+' · '+safe(r.scope)+(r.stale?' · früherer Nachweis, bitte prüfen':'')+'</small></div>').join('')+
+ rr.map(r=>'<div>'+chips(r.status)+' <small>'+safe(r.date)+' · '+safe(r.title)+' · Ersatzleistung, Kompetenzvorschlag<br>'+safe(r.sectionTitle)+' · '+safe(Math.round(r.pct*10)/10)+' %'+(r.reason?' · '+safe(r.reason):'')+'</small></div>').join('')+
  ws.map(r=>'<div>'+chips(r.status==='absent'?'Abwesend':r.status==='not_assessable'?'NB':r.status)+' <small>'+safe(r.date)+' · '+safe(r.title)+' · '+safe(r.scope)+'<br>'+safe(r.task)+(r.pct!==undefined?' · '+safe(r.value)+' / '+safe(r.max)+' P. ('+safe(Math.round(r.pct*10)/10)+' %)':'')+'</small></div>').join('')+
  manual.map((r,i)=>'<div>'+chips(r.status)+' <small>'+safe(r.date)+' · '+(r.kind==='recheck'?'Nachprüfung '+manual.slice(0,i+1).filter(x=>x.kind==='recheck').length:'Eigene Bewertung')+'</small>'+(r.revisions?.length?'<details><summary>Korrekturverlauf</summary>'+r.revisions.map(x=>'<small>'+safe(x.date)+' · '+safe(x.status)+'</small><br>').join('')+'</details>':'')+'</div>').join('')+
- (!manual.length&&!exam.length&&!ev.length&&!ws.length?'<span class="muted">Noch nicht beurteilt</span>':'')+'</div>';
+ (!manual.length&&!exam.length&&!ev.length&&!ws.length&&!rr.length?'<span class="muted">Noch nicht beurteilt</span>':'')+'</div>';
 }
 function row(f,c,s,individual){
  const k=c.id+'|'+s.id,repeating=f.repeat.has(k),manual=C.manual(f.rec,f.year,c.id,s.id),last=manual[manual.length-1];

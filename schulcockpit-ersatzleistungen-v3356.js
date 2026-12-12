@@ -98,7 +98,7 @@ function setup(f){
  button('Import prüfen','data-rr-action="preview"')+
  (f.others.some(x=>x.rec.template)?'<label>Vorhandenes Raster wiederverwenden <select data-rr-reuse><option value="">Auswählen …</option>'+f.others.filter(x=>x.rec.template).map(x=>'<option value="'+e(x.id)+'">'+e(x.rec.template.title)+'</option>').join('')+'</select></label>':'')+
  (f.preview?'<div class="rr-preview"><strong>'+e(f.preview.title)+' · '+(f.preview.origin==='provided'?'Übernommene Vorlage':'Entwurf')+'</strong><p>'+C.criteria(f.preview).length+' Kriterien · '+(f.preview.resultMode==='weighted-grade'?'Gewichtete Teilnoten':'Keine automatische Gesamtnote')+'</p>'+
- f.preview.sections.map(g=>'<h4>'+e(g.title)+(g.weight===null?'':' · '+g.weight+' %')+'</h4><ol>'+g.criteria.map(c=>'<li>'+e(c.label)+' — '+e(c.levels?.map(x=>x.label).join(' / ')||(C.isCheck(c)?'Ankreuzen (Ja / Nein)':c.type==='points'?c.max+' Punkte':'Freitext'))+'</li>').join('')+'</ol>').join('')+
+ f.preview.sections.map(g=>'<h4>'+e(g.title)+(g.weight===null?'':' · '+g.weight+' %')+'</h4>'+(g.competencyLink?'<p>ILE-Zuordnung: '+e(g.competencyLink.text)+' · '+(linkedCompetency(f,g)?'bestätigter Katalogtreffer':'für diesen Kurs/Zeitraum nicht gültig')+' · E ab '+g.competencyLink.reachedMinPct+' %, TE ab '+g.competencyLink.partialMinPct+' %</p>':'')+'<ol>'+g.criteria.map(c=>'<li>'+e(c.label)+' — '+e(c.levels?.map(x=>x.label).join(' / ')||(C.isCheck(c)?'Ankreuzen (Ja / Nein)':c.type==='points'?c.max+' Punkte':'Freitext'))+'</li>').join('')+'</ol>').join('')+
  (used?revisionPreview(f):button('Raster bestätigen & korrigieren','data-rr-action="apply"','primary'))+'</div>':'')+
  (f.rec.template?button('Zur Korrektur','data-rr-action="correct"'):'')+'<details><summary>Private Sicherung wiederherstellen</summary><p>Nur für diese Prüfung; vorhandene Bewertungen werden nicht überschrieben.</p><label class="upload-button">Privates Raster-Backup auswählen<input data-rr-restore type="file" accept=".json"></label></details></section>';
 }
@@ -106,7 +106,12 @@ function gradeSelect(f,g,b){const proposed=C.gradeSuggestions(f.rec.template,b).
 function row(f,c,b){
  const v=b.values[c.id],selected=f.cid===c.id,mark=b.notes[c.id]?' · ✎':'';
  let controls='';
- if(c.type==='scale')controls=c.levels.map((l,i)=>'<button type="button" class="rr-rate '+(v===l.id?'on':'')+'" data-rr-rate="'+e(c.id)+'" data-level="'+e(l.id)+'" data-index="'+i+'" title="'+e(l.label)+'" aria-label="'+e(c.label+': '+l.label)+'" aria-pressed="'+(v===l.id)+'">'+e(l.shortLabel)+'</button>').join('');
+ if(c.sentenceMinimum){
+  const count=C.sentenceCount(v),no=v!==undefined&&count!==3;
+  controls='<button type="button" class="rr-rate '+(count===3?'on':'')+'" data-rr-check="'+e(c.id)+'" data-value="1" aria-pressed="'+(count===3)+'" title="Mindestens drei Sätze">Ja ✓</button><button type="button" class="rr-rate '+(no?'on':'')+'" data-rr-sentence-no="'+e(c.id)+'" aria-pressed="'+no+'" title="Weniger als drei Sätze">Nein</button>'+
+   (no?[1,2].map(n=>'<button type="button" class="rr-rate '+(count===n?'on':'')+'" data-rr-check="'+e(c.id)+'" data-value="'+(n/3)+'" aria-pressed="'+(count===n)+'">'+n+(n===1?' Satz':' Sätze')+'</button>').join(''):'');
+ }
+ else if(c.type==='scale')controls=c.levels.map((l,i)=>'<button type="button" class="rr-rate '+(v===l.id?'on':'')+'" data-rr-rate="'+e(c.id)+'" data-level="'+e(l.id)+'" data-index="'+i+'" title="'+e(l.label)+'" aria-label="'+e(c.label+': '+l.label)+'" aria-pressed="'+(v===l.id)+'">'+e(l.shortLabel)+'</button>').join('');
  else if(C.isCheck(c)&&!(c.type==='points'&&(f.partialPointId===c.id||typeof v==='number'&&v!==0&&v!==1))){
   const page=C.isPageCheck(c),ps=C.pageState(c,b),presence=c.type==='checkbox'||page||/vorhanden|vollständigkeit|enthalten|abgegeben/i.test(c.label);
   controls=[{n:1,mark:'✓',label:page?'Vorhanden und fertig':presence?'Vorhanden / Ja':'1 Punkt',index:0},{n:0,mark:'✕',label:page?'Fehlt – nacharbeiten':presence?'Fehlt / Nein':'0 Punkte',index:2}].map(x=>'<button type="button" class="rr-rate '+(v===x.n&&!['unfinished','noMakeup'].includes(ps)?'on':'')+'" data-rr-check="'+e(c.id)+'" data-value="'+x.n+'" data-index="'+x.index+'" aria-pressed="'+(v===x.n&&!['unfinished','noMakeup'].includes(ps))+'" aria-label="'+e(c.label+': '+x.label)+'" title="'+e(x.label)+'">'+x.mark+'</button>').join('');
@@ -117,10 +122,19 @@ function row(f,c,b){
  else controls=button(v?'Text ✓':'Text','data-rr-select="'+e(c.id)+'"');
  return '<div class="rr-row '+(selected?'selected':'')+'"><button class="rr-label" type="button" data-rr-select="'+e(c.id)+'" title="'+e(c.label)+'">'+e(c.shortLabel+mark)+'</button><div class="rr-rates">'+controls+'</div></div>';
 }
+function linkedCompetency(f,g){
+ const c=cls(f.a.classId),l=g.competencyLink;if(!c||!l||!SC_ILE_V3355.inSemester(f.a.date))return null;
+ return SC_ILE_V3355.catalog(c.subject,v202Grade(c),state.settings.schoolYear).find(c=>c.id===l.id&&c.text===l.text)||null;
+}
+function competencySummary(f,g,b){
+ if(!g.competencyLink)return '';
+ const linked=linkedCompetency(f,g),p=linked&&C.competencyProposal(f.rec.template,g,b);
+ return '<div class="rr-competency" style="padding:4px 7px;border-top:1px solid #ccc;font-size:12px;line-height:1.35" data-rr-competency="'+e(g.id)+'"><strong>ILE-Vorschlag: '+e(linked?(p?p.status+' · '+Math.round(p.pct*10)/10+' %':'offen'):'Zuordnung prüfen')+'</strong><br><span title="'+e(g.competencyLink.text)+'">'+e(g.competencyLink.text)+'</span>'+(p?.reason?' · '+e(p.reason):'')+'</div>';
+}
 function group(f,chunk,b){
  const g=chunk.group;
  return '<section class="rr-group"><header><strong title="'+e(g.title)+'">'+e(g.title)+'</strong><small>'+(g.weight===null?'':g.weight+' %')+'</small></header>'+chunk.criteria.map(c=>row(f,c,b)).join('')+
- (chunk.last?'<div class="rr-group-end"><button type="button" class="rr-label" data-rr-section="'+e(g.id)+'">Weitere Bemerkungen'+(b.sectionNotes[g.id]?' · ✎':'')+'</button>'+(f.rec.template.resultMode==='weighted-grade'?'<label>Teilnote '+gradeSelect(f,g,b)+'</label>':'')+'</div>':'')+'</section>';
+ (chunk.last?competencySummary(f,g,b)+'<div class="rr-group-end"><button type="button" class="rr-label" data-rr-section="'+e(g.id)+'">Weitere Bemerkungen'+(b.sectionNotes[g.id]?' · ✎':'')+'</button>'+(f.rec.template.resultMode==='weighted-grade'?'<label>Teilnote '+gradeSelect(f,g,b)+'</label>':'')+'</div>':'')+'</section>';
 }
 function library(f){return [...f.rec.library,...f.others.flatMap(x=>x.rec.library)];}
 function notePanel(f,b){
@@ -213,7 +227,7 @@ function print(f,list,win){
  const html=list.map(s=>{
   const b=value(f,s.id),t=f.rec.template;
   return '<article><h1>'+e(t.title)+'</h1><p>Für: <b>'+e(s.name)+'</b> · '+e(cls(f.a.classId)?.name||'')+'</p>'+
-   t.sections.map(g=>'<section><h2>'+e(g.title)+(g.weight===null?'':' ('+g.weight+' %)')+'</h2><table><thead><tr><th>Kriterium</th><th>Bewertung</th><th>Bemerkung</th></tr></thead><tbody>'+g.criteria.map(c=>{const v=b.values[c.id];return '<tr><td>'+e(c.label)+'</td><td>'+e(C.isPageCheck(c)&&workLabels[C.pageState(c,b)]?workLabels[C.pageState(c,b)]:c.type==='scale'?c.levels.find(l=>l.id===v)?.label||'':c.type==='checkbox'?(v===1?'Ja / vorhanden':v===0?'Nein / fehlt':'Offen'):c.type==='points'?v+' / '+c.max:'')+'</td><td>'+e(c.type==='text'?v||'':b.notes[c.id]||'')+'</td></tr>';}).join('')+'</tbody></table>'+(b.sectionNotes[g.id]?'<p>Weitere Bemerkungen: '+e(b.sectionNotes[g.id])+'</p>':'')+(b.delivery?.[g.id]?'<p>Abgabe: '+e(deliveryLabel(b.delivery[g.id]))+'</p>':'')+(t.resultMode==='weighted-grade'?'<p class="grade">Teilnote: '+e(b.grades[g.id])+'</p>':'')+'</section>').join('')+
+   t.sections.map(g=>'<section><h2>'+e(g.title)+(g.weight===null?'':' ('+g.weight+' %)')+'</h2><table><thead><tr><th>Kriterium</th><th>Bewertung</th><th>Bemerkung</th></tr></thead><tbody>'+g.criteria.map(c=>{const v=b.values[c.id];return '<tr><td>'+e(c.label)+'</td><td>'+e(c.sentenceMinimum?(C.sentenceCount(v)===3?'Ja · mindestens 3 Sätze':C.sentenceCount(v)?'Nein · '+C.sentenceCount(v)+' Satz/Sätze':v===0?'Nein · Anzahl offen':'Offen'):C.isPageCheck(c)&&workLabels[C.pageState(c,b)]?workLabels[C.pageState(c,b)]:c.type==='scale'?c.levels.find(l=>l.id===v)?.label||'':c.type==='checkbox'?(v===1?'Ja / vorhanden':v===0?'Nein / fehlt':'Offen'):c.type==='points'?v+' / '+c.max:'')+'</td><td>'+e(c.type==='text'?v||'':b.notes[c.id]||'')+'</td></tr>';}).join('')+'</tbody></table>'+(g.competencyLink?competencySummary(f,g,b):'')+(b.sectionNotes[g.id]?'<p>Weitere Bemerkungen: '+e(b.sectionNotes[g.id])+'</p>':'')+(b.delivery?.[g.id]?'<p>Abgabe: '+e(deliveryLabel(b.delivery[g.id]))+'</p>':'')+(t.resultMode==='weighted-grade'?'<p class="grade">Teilnote: '+e(b.grades[g.id])+'</p>':'')+'</section>').join('')+
    (t.resultMode==='weighted-grade'?'<h2>Gesamtnote: '+e(b.finalGrade)+'</h2>':'')+'</article>';
  }).join('');
  win.document.open();win.document.write('<!doctype html><html lang="de"><meta charset="utf-8"><title>Bewertungsbögen</title><style>@page{size:A4;margin:13mm}body{font:11pt Arial,sans-serif;color:#111}h1{font-size:17pt;margin:0}h2{font-size:12pt;margin:12px 0 5px}p{margin:5px 0;white-space:pre-wrap}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #aaa;padding:4px 6px;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap}th:nth-child(1){width:44%}th:nth-child(2){width:16%}th{background:#eee}tr{break-inside:avoid}thead{display:table-header-group}article+article{break-before:page}.grade{text-align:right}@media print{button{display:none}}</style><button onclick="window.print()">Drucken / PDF speichern</button>'+html+'</html>');win.document.close();win.focus();
@@ -278,6 +292,7 @@ function bind(f){
   if(b.hasAttribute('data-rr-action'))return void guard(()=>action(f,b.dataset.rrAction,b));
   if(b.hasAttribute('data-rr-page-work')){const cid=b.dataset.rrPageWork,c=C.criteria(f.rec.template).find(x=>x.id===cid);if(c&&C.isPageCheck(c)){f.cid=cid;f.showAll=false;update(f,x=>C.setPageWork(c,x,b.dataset.state));q('[data-rr-select="'+cid+'"]')?.focus();}return;}
   if(b.hasAttribute('data-rr-work-student'))return void guard(async()=>{if(!await flush(f))return;const sid=b.dataset.rrWorkStudent,cid=b.dataset.rrWorkCriterion;if(!f.roster.some(s=>s.id===sid))return;const pages=C.pages(f.rec.template,window.innerWidth,window.innerHeight),i=pages.findIndex(p=>p.some(ch=>ch.criteria.some(c=>c.id===cid)));if(i<0)return;f.sid=sid;f.cid=cid;f.page=i;f.mode='correct';f.showAll=false;paint(f);q('[data-rr-select="'+cid+'"]')?.focus();});
+  if(b.hasAttribute('data-rr-sentence-no')){const cid=b.dataset.rrSentenceNo,c=C.criteria(f.rec.template).find(x=>x.id===cid);if(c?.sentenceMinimum){f.cid=cid;update(f,x=>{const v=x.values[cid];C.clearPageWork(x,cid);if(v!==undefined&&C.sentenceCount(v)!==3)delete x.values[cid];else x.values[cid]=0;});}return;}
   if(b.hasAttribute('data-rr-check')){const cid=b.dataset.rrCheck,c=C.criteria(f.rec.template).find(x=>x.id===cid);if(C.isCheck(c||{}))rate(f,cid,Number(b.dataset.value));return;}
   if(b.hasAttribute('data-rr-partial')){f.partialPointId=b.dataset.rrPartial;paint(f);q('[data-rr-points="'+f.partialPointId+'"]')?.focus();return;}
   if(b.hasAttribute('data-rr-checkmode')){const cid=b.dataset.rrCheckmode,v=value(f,f.sid).values[cid];if(typeof v==='number'&&v!==0&&v!==1){setStatus(f,'Teilpunkte sind vorhanden. Bitte den Wert zuerst auf 0, 1 oder leer ändern.',true);return;}f.partialPointId='';paint(f);return;}
@@ -342,7 +357,7 @@ const prevWire=wire;wire=function(){
   const host=q('.v214-workspace-head');if(host&&!q('[data-rr-open]',host)){const b=document.createElement('button');b.type='button';b.className='secondary';b.dataset.rrOpen=v200Eval.assessmentId;b.textContent='Bewertungsraster / Ersatzleistung';b.onclick=()=>void open(b.dataset.rrOpen);host.append(b);}
  }
 };
-const prevRender=render;render=function(){prevRender();const el=q('.brand small');if(el)el.textContent=state.settings.schoolYear+' · V0.33.71';};
+const prevRender=render;render=function(){prevRender();const el=q('.brand small');if(el)el.textContent=state.settings.schoolYear+' · V0.33.72';};
 window.SchulcockpitReplacementWorkspaceV3356={open,recordKey};
 window.addEventListener('resize',()=>{const f=current();if(f?.mode==='correct'&&!document.activeElement?.matches('[data-rr-note],[data-rr-points]'))paint(f);});
 window.addEventListener('beforeunload',ev=>{if(flow&&(flow.revising||flow.saved<flow.edit)){ev.preventDefault();ev.returnValue='';}});
