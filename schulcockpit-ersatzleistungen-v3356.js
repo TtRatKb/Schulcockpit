@@ -75,9 +75,22 @@ async function zip(f){
  f.files.forEach((file,i)=>z.file('Quellen/'+(i+1)+'_'+file.name.replace(/[\\/]/g,'_'),file));
  download('Schulcockpit_Bewertungsraster_ChatGPT.zip',await z.generateAsync({type:'blob'}));
 }
+function revisionPrompt(f){
+ return 'Überarbeite das folgende bestehende Schulcockpit-Bewertungsraster nach meinem Änderungsauftrag. Keine individuellen Bewertungen oder Schülerdaten. Gib das vollständige Raster als gültiges JSON im selben Schema zurück. Alle unveränderten Kriterien-IDs, Wortlaute, Typen und Stufen beibehalten; shortLabel und Textbausteine dürfen angepasst werden. Bestehende Seiten-/Vollständigkeitskriterien unverändert erhalten (auch ID und Bereich), sie tragen die Nacharbeitsstatus. Bestehende Bereichs-IDs, Gewichte und Ergebnisart erhalten. Geänderte inhaltliche Kriterien dürfen mit derselben ID korrigiert werden, deren alte Ergebnisse werden archiviert und neu bewertet; entfallende Pflichtkriterien entfernen; neue Kriterien mit neuen eindeutigen IDs ergänzen. Keine neuen, nicht angekündigten Pflichtaufgaben erfinden. Qualität der tatsächlichen Aufgaben altersangemessen differenzieren. Nur JSON, keine Leistungsdaten.\n\nÄnderungsauftrag:\n'+f.context+'\n\nBestehendes Raster:\n'+JSON.stringify(f.rec.template,null,2);
+}
+function revisionPreview(f){
+ try{
+  const p=C.revisionPlan(f.rec,f.preview),old=C.criteria(f.rec.template),next=C.criteria(p.template);
+  const items=(ids,arr)=>ids.map(id=>e(arr.find(c=>c.id===id)?.label||id)).join(' · ');
+  return '<div class="rr-revision-preview"><h4>Änderungen an bestehender Bewertung</h4><p>'+p.kept.length+' unveränderte Kriterien · '+p.retainedEntries+' vorhandene Bewertungen/Bemerkungen bleiben erhalten. Alle Seiten- und Nacharbeitsstatus bleiben erhalten.</p>'+
+   '<p><strong>Neu (offen):</strong> '+(items(p.added,next)||'–')+'<br><strong>Geändert (neu prüfen):</strong> '+(items(p.changed,next)||'–')+'<br><strong>Entfällt (archiviert):</strong> '+(items(p.removed,old)||'–')+'</p>'+
+   '<p>'+p.archivedEntries+' bisherige kriterienspezifische Einträge werden nur im lokalen Archiv aufbewahrt. '+(p.hasGrades?'Bereits eingetragene Teil-/Gesamtnoten bleiben bestehen und müssen fachlich geprüft werden. ':'')+'Eine vollständige bisherige Fassung wird automatisch privat gesichert.</p>'+
+   button('Änderungen übernehmen & weiter korrigieren','data-rr-action="revise"','primary')+'</div>';
+ }catch(err){return '<p class="rr-error">'+e(err.message)+'</p>';}
+}
 function setup(f){
  const used=Object.keys(f.rec.students).length>0;
- return '<section class="rr-setup"><h3>1 · Bewertungsraster vorbereiten</h3><p>Leeren Bewertungsbogen oder Aufgabenstellung auswählen. Keine personenbezogenen Daten.</p>'+
+ return '<section class="rr-setup">'+(f.rec.template?'<h3>Bestehendes Raster sicher überarbeiten</h3><p>Unveränderte Bewertungen und alle Seitenstatus bleiben erhalten. Geänderte oder entfernte Kriterien werden privat archiviert; neue Kriterien bleiben offen. Trage unten deinen anonymen Änderungsauftrag ein oder verwende den Prompt mit deiner Aufgabenbeschreibung.</p>'+button('Änderungsprompt herunterladen','data-rr-action="revisionPrompt"','primary')+button('Nur Raster-JSON herunterladen','data-rr-action="templateExport"')+(f.rec.revisionsV3371?.length?'<small> '+f.rec.revisionsV3371.length+' alte Fassung(en) im privaten Backup enthalten.</small>':''):'')+'<h3>1 · Bewertungsraster vorbereiten</h3><p>Leeren Bewertungsbogen oder Aufgabenstellung auswählen. Keine personenbezogenen Daten.</p>'+
  '<label class="upload-button">Vorlage / Aufgaben auswählen<input data-rr-files type="file" accept=".docx,.doc,.pdf,.xlsx,.xls,.png,.jpg,.jpeg,.txt,.md" multiple></label><small>'+e(f.files.map(x=>x.name).join(' · '))+'</small>'+
  '<textarea data-rr-context placeholder="Optional: anonymer Auftrag, Fach, Jahrgang und bereits vereinbarte Kriterien">'+e(f.context)+'</textarea>'+
  button('ZIP mit ChatGPT-Prompt herunterladen','data-rr-action="zip"','primary')+
@@ -86,7 +99,7 @@ function setup(f){
  (f.others.some(x=>x.rec.template)?'<label>Vorhandenes Raster wiederverwenden <select data-rr-reuse><option value="">Auswählen …</option>'+f.others.filter(x=>x.rec.template).map(x=>'<option value="'+e(x.id)+'">'+e(x.rec.template.title)+'</option>').join('')+'</select></label>':'')+
  (f.preview?'<div class="rr-preview"><strong>'+e(f.preview.title)+' · '+(f.preview.origin==='provided'?'Übernommene Vorlage':'Entwurf')+'</strong><p>'+C.criteria(f.preview).length+' Kriterien · '+(f.preview.resultMode==='weighted-grade'?'Gewichtete Teilnoten':'Keine automatische Gesamtnote')+'</p>'+
  f.preview.sections.map(g=>'<h4>'+e(g.title)+(g.weight===null?'':' · '+g.weight+' %')+'</h4><ol>'+g.criteria.map(c=>'<li>'+e(c.label)+' — '+e(c.levels?.map(x=>x.label).join(' / ')||(C.isCheck(c)?'Ankreuzen (Ja / Nein)':c.type==='points'?c.max+' Punkte':'Freitext'))+'</li>').join('')+'</ol>').join('')+
- (used?'<p>Raster ist nach Beginn der Bewertung gesperrt. Vorhandene Ergebnisse bleiben erhalten.</p>':button('Raster bestätigen & korrigieren','data-rr-action="apply"','primary'))+'</div>':'')+
+ (used?revisionPreview(f):button('Raster bestätigen & korrigieren','data-rr-action="apply"','primary'))+'</div>':'')+
  (f.rec.template?button('Zur Korrektur','data-rr-action="correct"'):'')+'<details><summary>Private Sicherung wiederherstellen</summary><p>Nur für diese Prüfung; vorhandene Bewertungen werden nicht überschrieben.</p><label class="upload-button">Privates Raster-Backup auswählen<input data-rr-restore type="file" accept=".json"></label></details></section>';
 }
 function gradeSelect(f,g,b){const proposed=C.gradeSuggestions(f.rec.template,b).sections[g.id];return (proposed?'<small title="G = 1 · M = 3,5 · S = 6; Kriterien gleich gewichtet">Vorschlag: '+e(proposed)+'</small> ':'')+ '<select aria-label="Teilnote '+e(g.title)+'" data-rr-grade="'+e(g.id)+'"><option value="">–</option>'+['1','2','3','4','5','6'].map(n=>'<option '+(b.grades[g.id]===n?'selected':'')+'>'+n+'</option>').join('')+'</select>';}
@@ -206,6 +219,24 @@ function print(f,list,win){
  win.document.open();win.document.write('<!doctype html><html lang="de"><meta charset="utf-8"><title>Bewertungsbögen</title><style>@page{size:A4;margin:13mm}body{font:11pt Arial,sans-serif;color:#111}h1{font-size:17pt;margin:0}h2{font-size:12pt;margin:12px 0 5px}p{margin:5px 0;white-space:pre-wrap}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #aaa;padding:4px 6px;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap}th:nth-child(1){width:44%}th:nth-child(2){width:16%}th{background:#eee}tr{break-inside:avoid}thead{display:table-header-group}article+article{break-before:page}.grade{text-align:right}@media print{button{display:none}}</style><button onclick="window.print()">Drucken / PDF speichern</button>'+html+'</html>');win.document.close();win.focus();
 }
 async function action(f,a,el){
+ if(f.revising)return;
+ if(a==='revisionPrompt'||a==='templateExport'){
+  if(!f.rec.template)return;
+  if(!confirm('Nur die Rasterstruktur und ggf. der anonyme Änderungsauftrag werden exportiert, keine Schülerbewertungen. Bitte prüfen, dass Titel, Kriterien und Zusatzauftrag keine personenbezogenen Daten enthalten.'))return;
+  download(a==='revisionPrompt'?'Schulcockpit_Raster_Aenderungsprompt.txt':'Schulcockpit_Raster.json',new Blob([a==='revisionPrompt'?revisionPrompt(f):JSON.stringify(f.rec.template,null,2)],{type:a==='revisionPrompt'?'text/plain':'application/json'}));return;
+ }
+ if(a==='revise'){
+  if(!f.preview||!await flush(f)||current()!==f)return;
+  const proposed=f.preview,p=C.revisionPlan(f.rec,proposed);
+  if(!confirm('Raster ändern? '+p.retainedEntries+' unveränderte Einträge bleiben erhalten, '+p.archivedEntries+' betroffene Einträge werden archiviert. Seitenstatus bleiben unverändert.'))return;
+  const next=C.revise(f.rec,proposed,new Date().toISOString());
+  f.revising=true;setStatus(f,'Rasterrevision wird lokal gespeichert …');
+  try{
+   f.pending=persist(f,next,f.rec.rev);next.rev=await f.pending;
+   f.rec=next;f.preview=null;f.draft='';f.mode='correct';f.page=0;f.cid=C.criteria(next.template)[0].id;f.showAll=false;setStatus(f,'Rasterrevision lokal gespeichert ✓');paint(f);
+  }finally{f.pending=null;f.revising=false;}
+  return;
+ }
  if(a==='zip')return zip(f);
  if(a==='preview'){f.preview=C.parse(f.draft);paint(f);return;}
  if(a==='apply'){if(Object.keys(f.rec.students).length)throw Error('Bewertung hat bereits begonnen.');if(!f.preview)throw Error('Zuerst Import prüfen.');f.rec.template=C.validate(f.preview);f.cid=C.criteria(f.rec.template)[0].id;f.page=0;f.mode='correct';dirty(f);paint(f);return;}
@@ -242,6 +273,7 @@ function bind(f){
  const root=q('[data-rr-root]');if(!root||root.dataset.bound)return;root.dataset.bound='1';root.tabIndex=-1;queueMicrotask(()=>{if(current()===f&&document.activeElement===document.body)root.focus();});
  const guard=fn=>Promise.resolve().then(fn).catch(err=>{setStatus(f,err.message,true);alert(err.message);});
  root.addEventListener('click',ev=>{
+  if(f.revising)return;
   const b=ev.target.closest('button');if(!b||b.disabled)return;
   if(b.hasAttribute('data-rr-action'))return void guard(()=>action(f,b.dataset.rrAction,b));
   if(b.hasAttribute('data-rr-page-work')){const cid=b.dataset.rrPageWork,c=C.criteria(f.rec.template).find(x=>x.id===cid);if(c&&C.isPageCheck(c)){f.cid=cid;f.showAll=false;update(f,x=>C.setPageWork(c,x,b.dataset.state));q('[data-rr-select="'+cid+'"]')?.focus();}return;}
@@ -262,12 +294,14 @@ function bind(f){
   }
  });
  root.addEventListener('input',ev=>{
+  if(f.revising)return;
   const t=ev.target;
   if(t.matches('[data-rr-context]'))f.context=t.value;
   if(t.matches('[data-rr-draft]')){f.draft=t.value;f.preview=null;const old=q('.rr-preview',root);if(old)old.remove();}
   if(t.matches('[data-rr-note]'))update(f,b=>changeNote(f,b,t.value),false);
  });
  root.addEventListener('change',ev=>{
+  if(f.revising)return;
   const t=ev.target;
   if(t.matches('[data-rr-files]')){f.files=[...t.files];paint(f);}
   if(t.matches('[data-rr-jsonfile]')&&t.files?.length)void guard(async()=>{f.draft=await t.files[0].text();f.preview=C.parse(f.draft);paint(f);});
@@ -308,9 +342,9 @@ const prevWire=wire;wire=function(){
   const host=q('.v214-workspace-head');if(host&&!q('[data-rr-open]',host)){const b=document.createElement('button');b.type='button';b.className='secondary';b.dataset.rrOpen=v200Eval.assessmentId;b.textContent='Bewertungsraster / Ersatzleistung';b.onclick=()=>void open(b.dataset.rrOpen);host.append(b);}
  }
 };
-const prevRender=render;render=function(){prevRender();const el=q('.brand small');if(el)el.textContent=state.settings.schoolYear+' · V0.33.69';};
+const prevRender=render;render=function(){prevRender();const el=q('.brand small');if(el)el.textContent=state.settings.schoolYear+' · V0.33.71';};
 window.SchulcockpitReplacementWorkspaceV3356={open,recordKey};
 window.addEventListener('resize',()=>{const f=current();if(f?.mode==='correct'&&!document.activeElement?.matches('[data-rr-note],[data-rr-points]'))paint(f);});
-window.addEventListener('beforeunload',ev=>{if(flow&&flow.saved<flow.edit){ev.preventDefault();ev.returnValue='';}});
+window.addEventListener('beforeunload',ev=>{if(flow&&(flow.revising||flow.saved<flow.edit)){ev.preventDefault();ev.returnValue='';}});
 render();
 })();

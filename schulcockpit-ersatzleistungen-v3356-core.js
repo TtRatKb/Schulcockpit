@@ -183,14 +183,50 @@ function validateRecord(r){
  const library=r.library.map(p=>{if(!dict(p)||!Number.isSafeInteger(p.count)||p.count<0)throw Error('Ungültiger Textbaustein.');return {tag:str(p.tag,700,true),level:str(p.level,80,true),levelLabel:str(p.levelLabel,100,true),text:str(p.text,250),count:p.count};});
  const out={schema:RECORD,rev:r.rev,template:t,students,library};
  if(r.deliveryPolicy!==undefined)out.deliveryPolicy=deliveryPolicy(r.deliveryPolicy);
+ if(r.revisionsV3371!==undefined){
+  if(!Array.isArray(r.revisionsV3371)||r.revisionsV3371.length>20)throw Error('Ungültiges Rasterarchiv.');
+  out.revisionsV3371=r.revisionsV3371.map(h=>{
+   if(!dict(h)||!dict(h.snapshot)||own(h.snapshot,'revisionsV3371'))throw Error('Ungültige archivierte Fassung.');
+   return {at:str(h.at,40),snapshot:validateRecord(h.snapshot)};
+  });
+ }
  return out;
+}
+// V3371: retain unchanged assessment values by stable ID and exact semantic definition.
+function revisionPlan(r,proposed){
+ const old=r.template,next=validate(proposed);
+ if(!old)throw Error('Kein bestehendes Raster.');
+ if(old.resultMode!==next.resultMode)throw Error('Ergebnisart darf bei einer laufenden Bewertung nicht geändert werden.');
+ if(old.sections.some(g=>!next.sections.some(n=>n.id===g.id&&n.weight===g.weight)))throw Error('Bestehende Bereiche und Gewichte müssen erhalten bleiben.');
+ if(next.resultMode==='weighted-grade'&&next.sections.length!==old.sections.length)throw Error('Gewichtete Bereiche müssen unverändert bleiben.');
+ const indexed=t=>new Map(t.sections.flatMap(g=>g.criteria.map(c=>[c.id,{c,g}])));
+ const a=indexed(old),b=indexed(next),kept=[],changed=[],removed=[],added=[];
+ const signature=x=>JSON.stringify([x.g.id,x.c.label,x.c.type,x.c.max??null,isPageCheck(x.c),x.c.levels?.map(l=>[l.id,l.label])||[]]);
+ for(const [id,x] of a){
+  const y=b.get(id),same=y&&signature(x)===signature(y);
+  if(isPageCheck(x.c)&&!same)throw Error('Seitenkriterium „'+x.c.label+'“ muss mit seiner ID, Bedeutung, Bewertungsart und seinem Bereich erhalten bleiben, damit die Nacharbeit unverändert bleibt.');
+  if(same)kept.push(id);else if(y)changed.push(id);else removed.push(id);
+ }
+ for(const id of b.keys())if(!a.has(id))added.push(id);
+ const affected=new Set([...changed,...removed]),students=Object.values(r.students);
+ const count=ids=>students.reduce((n,s)=>n+ids.filter(id=>own(s.values,id)||own(s.notes,id)).length,0);
+ return {template:next,kept,changed,removed,added,retainedEntries:count(kept),archivedEntries:count([...affected]),hasGrades:students.some(s=>Object.keys(s.grades).length||s.finalGrade)};
+}
+function revise(r,proposed,at){
+ const old=validateRecord(r),p=revisionPlan(old,proposed);
+ if((old.revisionsV3371||[]).length>=20)throw Error('Rasterarchiv hat 20 Fassungen erreicht. Bitte private Sicherung erstellen; keine Fassung wird automatisch gelöscht.');
+ const snapshot=clone(old);delete snapshot.revisionsV3371;
+ const next=clone(old);next.template=p.template;
+ for(const s of Object.values(next.students))for(const id of [...p.changed,...p.removed]){delete s.values[id];delete s.notes[id];}
+ next.revisionsV3371=[...(old.revisionsV3371||[]),{at,snapshot}];
+ return validateRecord(next);
 }
 function pages(t,w,h){
  const wide=w>=970,rows=h>=650?7:h>=520?5:3;
  const chunks=t.sections.flatMap(g=>{const out=[];for(let i=0;i<g.criteria.length;i+=rows)out.push({group:g,criteria:g.criteria.slice(i,i+rows),last:i+rows>=g.criteria.length});return out;});
  const out=[];for(let i=0;i<chunks.length;i+=wide?2:1)out.push(chunks.slice(i,i+(wide?2:1)));return out;
 }
-return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,isCheck,isPageCheck,pageState,clearPageWork,setPageWork,reworkRows,validValue,weighted,gradeSuggestions,applySuggestions,deliveryDefaults,deliveryPolicy,deliveryEntry,deliveryAdjustment,progress,addPhrase,suggestions,validateRecord,pages};
+return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,isCheck,isPageCheck,pageState,clearPageWork,setPageWork,reworkRows,validValue,weighted,gradeSuggestions,applySuggestions,deliveryDefaults,deliveryPolicy,deliveryEntry,deliveryAdjustment,progress,addPhrase,suggestions,validateRecord,revisionPlan,revise,pages};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_REPLACEMENT_V3356;
 if(typeof window!=='undefined')window.SchulcockpitReplacementV3356=SC_REPLACEMENT_V3356;
