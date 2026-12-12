@@ -82,3 +82,19 @@ console.log('V0.33.58 G/M/S suggestions and preservation of manual grades: OK');
  assert.throws(()=>C.setPageWork(q,b,'unfinished'));
  console.log('V3368 page work, no-makeup, open/assessed and record validation OK');
 }
+
+// V3371: safe rubric revision preserves existing page statuses, archives obsolete values.
+{
+ const rubric=C.validate({...f,resultMode:'none',sections:[{id:'P',title:'Hirten',criteria:[{id:'P1',label:'Seite 1 vorhanden',type:'checkbox',trackPageWork:true},{id:'P2',label:'Seite 2 vorhanden',type:'points',max:1},{id:'P3',label:'Gefühle',type:'points',max:3},{id:'P4',label:'Tipp als Pflicht',type:'points',max:3},{id:'P5',label:'Format',type:'points',max:3}]}]});
+ const b=C.blank();b.values={P3:2,P4:1,P5:3};b.notes={P3:'beibehalten',P5:'alt'};C.setPageWork(C.criteria(rubric)[0],b,'unfinished');C.setPageWork(C.criteria(rubric)[1],b,'noMakeup');
+ const r=C.validateRecord({...C.record(),template:rubric,students:{S1:b}}),before=JSON.stringify(r);
+ const next=C.clone(rubric);next.sections[0].criteria=next.sections[0].criteria.filter(c=>c.id!=='P4');next.sections[0].criteria.find(c=>c.id==='P5').label='Format eigenständig ausgestaltet';next.sections[0].criteria.push({id:'P6',label:'Gedankliche Tiefe',type:'points',max:3});
+ const p=C.revisionPlan(r,next);assert.deepEqual(p.kept,['P1','P2','P3']);assert.deepEqual(p.changed,['P5']);assert.deepEqual(p.removed,['P4']);assert.deepEqual(p.added,['P6']);
+ const revised=C.revise(r,next,'2026-12-12T12:00:00Z');
+ assert.equal(JSON.stringify(r),before);assert.deepEqual(revised.students.S1.values,{P3:2,P1:1,P2:0});assert.deepEqual(revised.students.S1.pageWork,b.pageWork);assert.deepEqual(revised.students.S1.notes,{P3:'beibehalten'});
+ assert.deepEqual(revised.revisionsV3371[0].snapshot.students.S1.values,b.values);assert.deepEqual(C.validateRecord(JSON.parse(JSON.stringify(revised))),revised);
+ assert.deepEqual(C.reworkRows(revised.template,revised.students.S1).filter(x=>x.state!=='open').map(x=>x.state),['unfinished','noMakeup']);
+ const bad=C.clone(next);bad.sections[0].criteria.shift();assert.throws(()=>C.revise(r,bad,'now'),/Seitenkriterium/);
+ const second=C.revise(revised,next,'now');assert.equal(second.revisionsV3371.length,2);assert.equal(second.revisionsV3371[1].snapshot.revisionsV3371,undefined);
+ console.log('V3371: rubric revision preserves page work, values, archive and backup');
+}
