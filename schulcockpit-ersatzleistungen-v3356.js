@@ -234,7 +234,7 @@ function checklistHtml(f){
  const sections=t.sections.map(g=>{
   const list=g.criteria.map(c=>{
    // The presence criterion is a simple task, not the teacher's decision rule.
-   const isPresence=g.competencyLink?.presenceId===c.id||(!c.sentenceMinimum&&C.isPageCheck(c));
+   const isPresence=g.competencyLink?.presenceId===c.id||(!g.competencyLink&&c.trackPageWork===true&&!c.sentenceMinimum);
    const text=isPresence?'Die Seite / der Bereich ist vorhanden und fertig.':c.sentenceMinimum?'Ich habe mindestens drei eigene Sätze geschrieben.':c.label;
    return '<li><span class="rr-print-box" aria-hidden="true"></span><span>'+e(text)+'</span></li>';
   }).join('');
