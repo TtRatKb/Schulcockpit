@@ -194,8 +194,8 @@ function correct(f){
 }
 function returns(f){
  const complete=f.roster.filter(s=>studentProgress(f,s).complete);
- return '<section class="rr-setup"><h3>Rückgabe · '+complete.length+' fertige Bewertungen</h3>'+button('Alle fertigen Bögen drucken / als PDF','data-rr-action="printAll" '+(complete.length?'':'disabled'),'primary')+button('Nacharbeitsübersicht','data-rr-action="work"')+
- '<div class="rr-return-list">'+f.roster.map(s=>'<div><button type="button" data-rr-jump="'+e(s.id)+'">'+e(s.name)+'</button><span>'+statusLabel(f,s)+'</span>'+button('Drucken','data-rr-print="'+e(s.id)+'" '+(studentProgress(f,s).complete?'':'disabled'))+'</div>').join('')+'</div>'+button('Weiter korrigieren','data-rr-action="correct"')+'</section>';
+ return '<section class="rr-setup"><h3>Rückgabe · '+complete.length+' fertige Bewertungen</h3>'+'<label>Druckversion <select data-rr-pdf-mode><option value="color">Farbig</option><option value="mono">Schwarz-Weiß</option></select></label>'+button('Alle fertigen Bögen als PDF','data-rr-action="printAll" '+(complete.length?'':'disabled'),'primary')+button('Nacharbeitsübersicht','data-rr-action="work"')+
+ '<div class="rr-return-list">'+f.roster.map(s=>'<div><button type="button" data-rr-jump="'+e(s.id)+'">'+e(s.name)+'</button><span>'+statusLabel(f,s)+'</span>'+button('PDF','data-rr-print="'+e(s.id)+'" '+(studentProgress(f,s).complete?'':'disabled'))+'</div>').join('')+'</div>'+button('Weiter korrigieren','data-rr-action="correct"')+'</section>';
 }
 function body(f){return '<header class="rr-top"><div><strong>'+e(f.rec.template?.title||f.a.title||'Ersatzleistung')+'</strong><small> · '+e((cls(f.a.classId)?.subject||'')+' '+(cls(f.a.classId)?.name||''))+'</small></div><div>'+button('Einrichten','data-rr-action="setup"')+button('Sichern','data-rr-action="backup"')+button('Schließen ×','data-rr-action="close"')+'</div></header>'+
  '<div class="rr-status" role="status" data-rr-status>'+e(f.status)+'</div>'+
@@ -240,60 +240,116 @@ function checklistHtml(f){
 }
 // V3376: print-only layout, matching the pastel classwork reports (V233).
 // Do not recompute or replace saved grades; use the existing competency proposal.
-function reportTone(v){
- const k=String(v||'').trim().toUpperCase();
- return ['E','G','GUT','ERREICHT'].includes(k)?'good':['TE','M','MITTEL','TEILWEISE ERREICHT'].includes(k)?'mid':['NNE','S','SCHLECHT','NOCH NICHT ERREICHT'].includes(k)?'low':'neutral';
-}
-function reportBadge(label,tone='neutral'){return '<span class="report-badge tone-'+tone+'">'+e(label)+'</span>';}
-function reportRating(c,b){
+// V3377: compact native A4 PDF, sharing classwork PDF primitives.
+function pdfRating(c,b){
  const v=b.values[c.id];
- if(c.sentenceMinimum){
-  const n=C.sentenceCount(v);
-  return n===3?reportBadge('Ja · mindestens 3 Sätze','good'):n?reportBadge('Nein · '+n+(n===1?' Satz':' Sätze'),'mid'):reportBadge(v===0?'Nein · Anzahl offen':'Offen');
- }
+ if(c.sentenceMinimum){const n=C.sentenceCount(v);return [n===3?'Ja · 3+ Sätze':n?'Nein · '+n+(n===1?' Satz':' Sätze'):v===0?'Nein · Anzahl offen':'Offen',n===3?'E':n?'TE':''];}
  if(C.isPageCheck(c)){
   const s=C.pageState(c,b);
-  if(s==='done')return reportBadge('Vorhanden / fertig','good');
-  if(s==='missing')return reportBadge('Fehlt – nacharbeiten','low');
-  if(s==='unfinished')return reportBadge('Vorhanden – beenden','mid');
-  if(s==='noMakeup')return reportBadge('Nicht bearbeitet – keine Nacharbeit','low');
+  if(s==='done')return ['Vorhanden / fertig','E'];
+  if(s==='missing')return ['Fehlt – nacharbeiten','NNE'];
+  if(s==='unfinished')return ['Vorhanden – beenden','TE'];
+  if(s==='noMakeup')return ['Nicht bearbeitet – keine Nacharbeit','NNE'];
  }
- if(c.type==='scale'){const l=c.levels.find(l=>l.id===v);return l?reportBadge(l.label,reportTone(l.shortLabel)):reportBadge('Offen');}
- if(c.type==='checkbox')return v===1?reportBadge('Ja','good'):v===0?reportBadge('Nein','low'):reportBadge('Offen');
- if(c.type==='points')return v===undefined||v===null?reportBadge('Offen'):reportBadge(v.toLocaleString('de-DE',{maximumFractionDigits:2})+' / '+c.max.toLocaleString('de-DE',{maximumFractionDigits:2})+' P.');
- return '';
+ if(c.type==='scale'){
+  const l=c.levels.find(l=>l.id===v),k=String(l?.shortLabel||'').trim().toUpperCase();
+  return [l?.label||'Offen',['E','G','GUT'].includes(k)?'E':['TE','M','MITTEL'].includes(k)?'TE':['NNE','S','SCHLECHT'].includes(k)?'NNE':''];
+ }
+ if(c.type==='checkbox')return v===1?['Ja','E']:v===0?['Nein','NNE']:['Offen',''];
+ if(c.type==='points')return [v===undefined||v===null?'Offen':v233Number(v)+' / '+v233Number(c.max)+' P.',''];
+ return ['',''];
 }
-function reportCompetencies(f,t,b){
- const groups=t.sections.filter(g=>g.competencyLink);
- if(!groups.length)return '';
- return '<div class="report-summary"><h2>Deine Kompetenzen auf einen Blick</h2><table class="report-table report-competencies"><colgroup><col><col style="width:29%"></colgroup><thead><tr><th>Kompetenz</th><th>Vorschlag</th></tr></thead><tbody>'+groups.map(g=>{
-  const l=linkedCompetency(f,g),p=l&&C.competencyProposal(t,g,b);
-  const rating=!l?'Zuordnung prüfen':p?p.status+' · '+(Math.round(p.pct*10)/10).toLocaleString('de-DE')+' %':'Offen';
-  return '<tr class="tone-'+reportTone(p?.status)+'"><td><strong>'+e(g.title)+'</strong><div class="report-sub">'+e(g.competencyLink.text)+'</div>'+(p?.reason?'<div class="report-sub">'+e(p.reason)+'</div>':'')+'</td><td>'+reportBadge(rating,reportTone(p?.status))+'</td></tr>';
- }).join('')+'</tbody></table><p class="report-hint">E = erreicht · TE = teilweise erreicht · NNE = noch nicht erreicht. Dies sind Vorschläge aus dieser Ersatzleistung.</p></div>';
+function replacementPdfPages(f,s,mono=false){
+ const t=f.rec.template,b=value(f,s.id),course=cls(f.a.classId),p=v233Colors({printSettingsV233:{mode:mono?'mono':'color'}});
+ const X=30,R=565,W=R-X,cols=[166,88,281],floor=62;
+ const date=v233Date(f.a.date),name=s.name;
+ const wrap=(v,w,sz,font='F1')=>String(v??'').split(/\r?\n/).flatMap(x=>v233Wrap(x,w,sz,font));
+ function layout(sz){
+  const lh=sz*1.24,pad=sz<=8.5?1.5:sz<=9?2:3.2,blocks=[];
+  const block=(kind,lines,h,other={})=>blocks.push({kind,lines,h,...other});
+  if(t.resultMode==='weighted-grade')block('grade',wrap('Gesamtnote: '+b.finalGrade,W-18,sz+3,'F2'),(sz+3)*1.24+9);
+  for(const g of t.sections){
+   const heading=g.title+(g.weight===null?'':' · '+g.weight+' %');
+   const lines=wrap(heading,W-16,sz+1,'F2');
+   block('group',lines,lines.length*(sz+1)*1.24+8,{heading});
+   if(g.competencyLink){
+    const l=linkedCompetency(f,g),r=l&&C.competencyProposal(t,g,b),rating=!l?'Zuordnung prüfen':r?r.status+' · '+v233Number(r.pct)+' %':'Offen';
+    const cl=wrap(g.competencyLink.text+(r?.reason?' · '+r.reason:''),W-112,sz);
+    const rl=wrap(rating,90,sz,'F2');
+    block('competency',[cl,rl],Math.max(cl.length,rl.length)*lh+2*pad,{tone:r?.status||'',heading});
+   }
+   for(const c of g.criteria){
+    const v=b.values[c.id],note=[c.type==='text'?v||'':'',b.notes[c.id]||''].filter(Boolean).join('\n'),rating=pdfRating(c,b);
+    const label=g.competencyLink?.presenceId===c.id?'Seite vorhanden und fertig':c.shortLabel||c.label;
+    const lines=[wrap(label,cols[0]-12,sz),wrap(rating[0],cols[1]-12,sz,'F2'),wrap(note,cols[2]-12,sz)];
+    const n=Math.max(...lines.map(l=>l.length));
+    for(let i=0;i<n;i+=32){
+     const chunk=lines.map(l=>l.slice(i,i+32));block('row',chunk,Math.max(...chunk.map(l=>l.length))*lh+2*pad,{tone:rating[1],heading});
+    }
+   }
+   if(b.sectionNotes[g.id]){
+    const lines=wrap('Weitere Rückmeldung: '+b.sectionNotes[g.id],W-18,sz);
+    for(let i=0;i<lines.length;i+=32){const chunk=lines.slice(i,i+32);block('note',chunk,chunk.length*lh+2*pad,{heading});}
+   }
+   const foot=[b.delivery?.[g.id]?'Abgabe: '+deliveryLabel(b.delivery[g.id]):'',t.resultMode==='weighted-grade'?'Teilnote: '+b.grades[g.id]:''].filter(Boolean).join('     ·     ');
+   if(foot){const lines=wrap(foot,W-16,sz,'F2');block('foot',lines,lines.length*lh+2*pad,{heading});}
+  }
+  if(t.sections.some(g=>g.competencyLink)){const lines=wrap('E = erreicht · TE = teilweise erreicht · NNE = noch nicht erreicht. Kompetenzvorschläge aus dieser Ersatzleistung.',W-4,sz);block('legend',lines,lines.length*lh+8);}
+  const title=wrap(t.title,W,18,'F4'),meta=wrap(name+'   ·   Klasse '+(course?.name||'')+(date?'   ·   '+date:''),W,10,'F2');
+  const top=760-title.length*21-meta.length*13;
+  return {sz,lh,pad,blocks,title,meta,top,total:blocks.reduce((n,x)=>n+x.h+(x.kind==='group'?5:0),0)};
+ }
+ let L;
+ for(const sz of [10,9.5,9,8.5]){L=layout(sz);if(L.top-L.total>=floor)break;}
+ if(L.top-L.total<floor)L=layout(9.5);
+ const pages=[];let out,y;
+ function begin(cont=false){
+  out=[];pages.push(out);v233Fill(out,X,813,43,4,p.accent);
+  v233Text(out,X,796,'ERSATZLEISTUNG · '+(course?.subject||''),9,'F2',p.muted);
+  v233Text(out,R,796,state.settings.schoolYear||'',9,'F2',p.muted,'right');
+  let yy=777;
+  for(const line of L.title){v233Text(out,X,yy,line,18,'F4',p.ink);yy-=21;}
+  for(const line of L.meta){v233Text(out,X,yy,line,10,'F2',p.ink);yy-=13;}
+  if(cont){v233Text(out,X,yy,'Deine Rückmeldung · Fortsetzung',8,'F2',p.muted);yy-=12;}
+  v233Line(out,X,yy+4,R,yy+4,p.line);y=yy-2;
+  v233Fill(out,X,y-15,W,15,p.soft);v233Text(out,X+6,y-10,'Kriterium',8,'F2',p.muted);v233Text(out,X+cols[0]+6,y-10,'Bewertung',8,'F2',p.muted);v233Text(out,X+cols[0]+cols[1]+6,y-10,'Rückmeldung',8,'F2',p.muted);y-=15;
+ }
+ begin();
+ const drawLines=(lines,x,top,font='F1',size=L.sz,col=p.ink,step=L.lh)=>lines.forEach((v,i)=>v233Text(out,x,top-L.pad-size-i*step,v,size,font,col));
+ for(const k of L.blocks){
+  const gap=k.kind==='group'?5:0;
+  if(y-k.h-gap<floor){
+   begin(true);
+   if(k.kind!=='group'&&k.heading){
+    const lines=wrap(k.heading+' (Fortsetzung)',W-16,L.sz+1,'F2'),h=lines.length*(L.sz+1)*1.24+8;
+    v233Fill(out,X,y-h,W,h,p.soft);drawLines(lines,X+8,y,'F2',L.sz+1,p.ink,(L.sz+1)*1.24);y-=h;
+   }
+  }
+  y-=gap;const low=y-k.h;
+  if(k.kind==='grade'){v233Fill(out,X,low,W,k.h,p.soft);v233Fill(out,X,low,3,k.h,p.accent);drawLines(k.lines,X+9,y,'F2',L.sz+3,p.ink,(L.sz+3)*1.24);}
+  else if(k.kind==='group'){v233Fill(out,X,low,W,k.h,p.dark);drawLines(k.lines,X+8,y,'F2',L.sz+1,p.white,(L.sz+1)*1.24);}
+  else if(k.kind==='row'){
+   v233Fill(out,X,low,W,k.h,p.stripe);v233Fill(out,X+cols[0],low,cols[1],k.h,p[k.tone]||p.soft);
+   let x=X;
+   for(let j=0;j<3;j++){drawLines(k.lines[j],x+6,y,j===1?'F2':'F1');v233Line(out,x,low,x,y,p.line,.45);x+=cols[j];}
+   v233Line(out,R,low,R,y,p.line,.45);v233Line(out,X,low,R,low,p.line,.45);
+  }else if(k.kind==='competency'){
+   v233Fill(out,X,low,W,k.h,p.soft);v233Fill(out,R-104,low,104,k.h,p[k.tone]||p.soft);drawLines(k.lines[0],X+6,y);drawLines(k.lines[1],R-98,y,'F2');
+  }else if(k.kind==='note'||k.kind==='foot'){v233Fill(out,X,low,W,k.h,k.kind==='note'?p.praise:p.soft);drawLines(k.lines,X+8,y,k.kind==='foot'?'F2':'F1');}
+  else drawLines(k.lines,X+2,y,'F1',L.sz,p.muted);
+  y=low;
+ }
+ v233Line(out,X,41,X+230,41,p.muted,.6);v233Text(out,X,29,'Kürzel / Unterschrift der Fachlehrkraft',8,'F1',p.muted);
+ if(f.a.parentSignatureRequiredV204===true){v233Line(out,R-222,41,R,41,p.muted,.6);v233Text(out,R-222,29,'Unterschrift eines Erziehungsberechtigten',8,'F1',p.muted);}
+ if(pages.length>1)pages.forEach((page,i)=>v233Text(page,R,15,(i+1)+' / '+pages.length,7.5,'F1',p.muted,'right'));
+ return pages.map(p=>p.join(''));
 }
-function reportSection(t,g,b){
- return '<section class="report-section"><h2><span>'+e(g.title)+'</span>'+(g.weight===null?'':'<span class="report-weight">'+e(g.weight)+' %</span>')+'</h2><table class="report-table"><colgroup><col><col style="width:27%"></colgroup><thead><tr><th>Kriterium / Rückmeldung</th><th>Bewertung</th></tr></thead><tbody>'+g.criteria.map(c=>{
-  const v=b.values[c.id],note=[c.type==='text'?v||'':'',b.notes[c.id]||''].filter(Boolean).join('\n');
-  const label=C.isPageCheck(c)&&!c.sentenceMinimum&&g.competencyLink?.presenceId===c.id?'Seite vorhanden und fertig':c.label;
-  return '<tr><td'+(c.type==='text'?' colspan="2"':'')+'>'+e(label)+(note?'<div class="report-feedback">'+e(note)+'</div>':'')+'</td>'+(c.type==='text'?'':'<td>'+reportRating(c,b)+'</td>')+'</tr>';
- }).join('')+'</tbody></table>'+
- (b.sectionNotes[g.id]?'<div class="report-note"><strong>Weitere Rückmeldung</strong><div>'+e(b.sectionNotes[g.id])+'</div></div>':'')+
- ((b.delivery?.[g.id]||t.resultMode==='weighted-grade')?'<div class="report-section-result">'+(b.delivery?.[g.id]?'<span>Abgabe: '+e(deliveryLabel(b.delivery[g.id]))+'</span>':'')+(t.resultMode==='weighted-grade'?'<strong>Teilnote: '+e(b.grades[g.id])+'</strong>':'')+'</div>':'')+'</section>';
-}
-function print(f,list,win){
- if(!list.length){win?.close();return;}
- if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');
- const t=f.rec.template,c=cls(f.a.classId),date=f.a.date?String(f.a.date).replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3.$2.$1'):'';
- const html=list.map(s=>{
-  const b=value(f,s.id);
-  return '<article class="report"><header class="report-header"><div class="report-kicker"><span>ERSATZLEISTUNG · '+e(c?.subject||'')+'</span><span>'+e(state.settings.schoolYear||'')+'</span></div><h1>'+e(t.title)+'</h1><p class="report-subtitle">Deine Rückmeldung</p><div class="report-meta"><strong>'+e(s.name)+'</strong><span>Klasse '+e(c?.name||'')+(date?' · '+e(date):'')+'</span></div></header>'+
-   (t.resultMode==='weighted-grade'?'<div class="report-grade"><strong>Gesamtnote: '+e(b.finalGrade)+'</strong><span>'+t.sections.map(g=>e(g.title)+': '+e(b.grades[g.id])+(g.weight===null?'':' ('+e(g.weight)+' %)')).join(' · ')+'</span></div>':'')+
-   reportCompetencies(f,t,b)+t.sections.map(g=>reportSection(t,g,b)).join('')+
-   '<footer class="report-sign"><span>Kürzel / Unterschrift der Fachlehrkraft</span>'+(f.a.parentSignatureRequiredV204===true?'<span>Unterschrift eines Erziehungsberechtigten</span>':'')+'</footer></article>';
- }).join('');
- const css='@page{size:A4;margin:13mm}*{box-sizing:border-box}body{--ink:#3b4055;--muted:#6d6d83;--line:#dcd8e5;--dark:#66617e;--soft:#f7f1fa;--stripe:#fcfbfd;--accent:#b88abb;--good:#d9efdf;--mid:#ffedc6;--low:#f8dce1;--feedback:#eff8f1;--feedback-bar:#75ae8d;font:10pt Arial,sans-serif;color:var(--ink);margin:0;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}body.mono{--ink:#181818;--muted:#505050;--line:#bababa;--dark:#313131;--soft:#f1f1f1;--stripe:#fff;--accent:#555;--good:#e5e5e5;--mid:#dcdcdc;--low:#d1d1d1;--feedback:#eee;--feedback-bar:#595959}.report-toolbar{display:flex;gap:12px;align-items:center;margin-bottom:16px;padding:8px;background:var(--soft)}.report-toolbar button{padding:7px 12px}.report+.report{break-before:page}.report-header{border-top:4px solid var(--accent);border-bottom:1px solid var(--line);padding:10px 0 8px;break-inside:avoid}.report-kicker,.report-meta{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:9pt}.report-kicker{font-weight:bold;letter-spacing:.04em}.report h1{font: bold 22pt Georgia,serif;margin:6px 0 2px;overflow-wrap:anywhere}.report-subtitle{margin:0 0 9px;color:var(--muted);font-weight:bold}.report-meta strong{font-size:12pt;color:var(--ink)}.report h2{font-size:11pt;margin:0 0 4px;break-after:avoid}.report-grade{margin:10px 0;background:var(--soft);border-left:4px solid var(--accent);padding:8px 10px;display:flex;flex-direction:column;gap:3px;break-inside:avoid}.report-grade strong{font-size:15pt}.report-grade span{font-size:9pt;color:var(--muted)}.report-summary{margin:12px 0}.report-table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:9.5pt}.report-table th,.report-table td{border:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}.report-table thead{display:table-header-group}.report-table thead th{background:var(--dark);color:white;font-weight:bold;font-size:9pt}.report-table tr{break-inside:avoid}.report-table tbody tr:nth-child(even){background:var(--stripe)}.report-badge{display:inline-block;padding:3px 6px;border-radius:4px;background:var(--soft);font-weight:bold;line-height:1.3;max-width:100%;overflow-wrap:anywhere}.report-badge.tone-good{background:var(--good)}.report-badge.tone-mid{background:var(--mid)}.report-badge.tone-low{background:var(--low)}.report-sub,.report-hint{font-size:9pt;color:var(--muted);margin:3px 0}.report-section{margin:12px 0}.report-section h2{display:flex;justify-content:space-between;gap:8px;border-left:3px solid var(--accent);background:var(--soft);padding:6px 8px;overflow-wrap:anywhere}.report-weight{white-space:nowrap;color:var(--muted)}.report-feedback,.report-note{background:var(--feedback);border-left:3px solid var(--feedback-bar);padding:5px 7px;margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.report-note{margin-top:5px;break-inside:avoid}.report-note strong{display:block;margin-bottom:2px}.report-section-result{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--soft);padding:5px 8px;font-size:9pt;break-inside:avoid}.report-section-result strong{margin-left:auto}.report-sign{display:flex;justify-content:space-between;gap:20px;margin-top:27px;break-inside:avoid;color:var(--muted);font-size:8pt}.report-sign span{border-top:1px solid var(--muted);padding-top:4px;min-width:42%}@media screen{body{max-width:210mm;margin:16px auto;padding:10mm;box-shadow:0 0 6px #ddd}.report+.report{margin-top:24px;padding-top:12px;border-top:1px dashed #bbb}}@media print{.report-toolbar{display:none}}';
- win.document.open();win.document.write('<!doctype html><html lang="de"><meta charset="utf-8"><title>Rückgabebögen – '+e(t.title)+'</title><style>'+css+'</style><body><div class="report-toolbar"><button onclick="window.print()">Drucken / PDF speichern</button><label>Druckversion <select onchange="document.body.classList.toggle(\'mono\',this.value===\'mono\')"><option value="color">Farbig</option><option value="mono">Schwarz-Weiß</option></select></label></div>'+html+'</body></html>');win.document.close();win.focus();
+function exportReplacementPdf(f,list,mono=false){
+ if(!list.length)return;
+ const pages=list.flatMap(s=>replacementPdfPages(f,s,mono));
+ const bytes=v233PdfFromPages(pages,null);
+ const name=(list.length===1?list[0].name+' ':'')+f.rec.template.title+' – Rückgabebögen';
+ download(v200SafeName(name)+'.pdf',new Blob([bytes],{type:'application/pdf'}));
 }
 async function action(f,a,el){
  if(f.revising)return;
@@ -352,7 +408,7 @@ async function action(f,a,el){
   else printSheet(win,'Checkliste',checklistHtml(f),'.rr-print-checklist{column-count:2;column-gap:8mm}.rr-print-section{break-inside:auto;margin:0 0 10px}.rr-print-section h2{break-after:avoid;border-bottom:1px solid #999;padding-bottom:3px}.rr-print-comp{font-size:10pt;margin-bottom:5px}.rr-print-section ul{padding:0;margin:0;list-style:none}.rr-print-section li{display:flex;align-items:flex-start;gap:6px;margin:0 0 5px;break-inside:avoid;font-size:10pt;line-height:1.28}.rr-print-box{display:inline-block;flex:0 0 11px;height:11px;border:1px solid #333;margin-top:2px}');
   return;
  }
- if(a==='printAll'){const win=window.open('','_blank');if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');if(!await flush(f)){win.close();return;}print(f,f.roster.filter(s=>studentProgress(f,s).complete),win);}
+ if(a==='printAll'){const mono=q('[data-rr-pdf-mode]')?.value==='mono';if(await flush(f)&&current()===f)exportReplacementPdf(f,f.roster.filter(s=>studentProgress(f,s).complete),mono);}
 }
 function bind(f){
  const root=q('[data-rr-root]');if(!root||root.dataset.bound)return;root.dataset.bound='1';root.tabIndex=-1;queueMicrotask(()=>{if(current()===f&&document.activeElement===document.body)root.focus();});
@@ -371,7 +427,7 @@ function bind(f){
   if(b.hasAttribute('data-rr-select'))return select(f,b.dataset.rrSelect);
   if(b.hasAttribute('data-rr-section'))return select(f,b.dataset.rrSection);
   if(b.hasAttribute('data-rr-jump'))return void guard(async()=>{if(await flush(f)){f.sid=b.dataset.rrJump;f.mode='correct';paint(f);}});
-  if(b.hasAttribute('data-rr-print'))return void guard(async()=>{const win=window.open('','_blank');if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');if(await flush(f)){const s=f.roster.find(x=>x.id===b.dataset.rrPrint);if(s&&studentProgress(f,s).complete){print(f,[s],win);return;}}win.close();});
+  if(b.hasAttribute('data-rr-print'))return void guard(async()=>{const mono=q('[data-rr-pdf-mode]')?.value==='mono';if(await flush(f)&&current()===f){const s=f.roster.find(x=>x.id===b.dataset.rrPrint);if(s&&studentProgress(f,s).complete)exportReplacementPdf(f,[s],mono);}});
   if(b.hasAttribute('data-rr-phrase')){
    const c=criterion(f),v=value(f,f.sid),all=c?C.suggestions(c,v.values[c.id],library(f)):library(f).filter(x=>!x.tag);
    const p=all[Number(b.dataset.rrPhrase)];if(!p)return;
