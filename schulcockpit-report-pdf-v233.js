@@ -261,8 +261,7 @@ function v233ReportPages(r,a,sig){
     v233Text(pages[i],553,28,(i+1)+' / '+pages.length,7.5,'F1',p.muted,'right');
   return pages.map(x=>x.join(''));
 }
-v204PdfBytes=function(reports,a,sig){
-  const pages=(reports||[]).flatMap(r=>v233ReportPages(r,a,sig));
+function v233PdfFromPages(pages,sig){
   if(!pages.length)throw Error('Keine druckbaren Rückmeldungen.');
   const objects=[],ids=[],streams=[];let count=7;
   pages.forEach(()=>{ids.push(count++);streams.push(count++);});
@@ -291,6 +290,7 @@ v204PdfBytes=function(reports,a,sig){
   for(let i=0;i<pdf.length;i++)result[i]=pdf.charCodeAt(i)&255;
   return result;
 };
+v204PdfBytes=function(reports,a,sig){return v233PdfFromPages((reports||[]).flatMap(r=>v233ReportPages(r,a,sig)),sig);};
 // Previous y-based preflight assumed an old, single-page layout.
 v213PreflightPdf=function(r,a){return v233ReportPages(r,a,null).length>0;};
 function v233Options(a){
