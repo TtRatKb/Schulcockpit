@@ -119,3 +119,21 @@ console.log('V0.33.58 G/M/S suggestions and preservation of manual grades: OK');
  const old=C.validateRecord({...C.record(),template:prior,students:{S1:b}});assert.equal(C.revisionPlan(old,t).kept.length,3);assert.deepEqual(C.revise(old,t,'now').students.S1.pageWork,b.pageWork);
  console.log('V3372 sentence counts and ILE proposals: OK');
 }
+
+// V3374: work orders must refer to pages, not positively phrased presence checks.
+{
+ const t=C.validate({...f,resultMode:'none',sections:[
+  {id:'M',title:'2. Maria – Angst und Vertrauen (Faltheft S. 3–4)',criteria:[{id:'m1',label:'Seite vorhanden',type:'checkbox'}]},
+  {id:'J',title:'3. Josef – Stern der Unterstützung (Faltheft S. 5–6)',criteria:[{id:'j1',label:'Seite/Stern da',type:'points',max:1,trackPageWork:true}]},
+  {id:'P',title:'Weitere Seiten',criteria:[{id:'p1',label:'Seite 1 vorhanden',type:'checkbox'},{id:'p2',label:'Seite 2 vorhanden',type:'points',max:1}]},
+  {id:'Q',title:'Zusatz',criteria:[{id:'q1',label:'Seite 1 vorhanden',type:'checkbox'}]}
+ ]});
+ const before=JSON.stringify(t),labels=C.reworkDisplayLabels(t);
+ assert.equal(labels.get('m1'),'Maria (S. 3–4)');
+ assert.equal(labels.get('j1'),'Josef (S. 5–6)');
+ assert.equal(labels.get('p1'),'Weitere Seiten · Seite 1');
+ assert.equal(labels.get('p2'),'Seite 2');
+ assert.equal(labels.get('q1'),'Zusatz · Seite 1');
+ assert.equal(JSON.stringify(t),before);
+ console.log('V3374: concise unambiguous work-order labels, no rubric mutation');
+}

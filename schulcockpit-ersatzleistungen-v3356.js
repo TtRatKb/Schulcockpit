@@ -168,13 +168,9 @@ function deliveryPanel(f,b){
 const workLabels={missing:'Fehlt – nacharbeiten',unfinished:'Vorhanden – beenden',noMakeup:'Anwesend, nicht bearbeitet – keine Nacharbeit',open:'Noch nicht kontrolliert / bewertet'};
 function workLegend(t){return C.criteria(t).some(C.isPageCheck)?'<p class="rr-work-legend"><strong>Seiten:</strong> ✓ fertig · ✕ fehlt (nacharbeiten) · ◐ unfertig (beenden) · ⊘ anwesend, nicht gemacht (keine Nacharbeit)</p>':'';}
 function workOverview(f,printing=false){
- const t=f.rec.template,criteria=C.criteria(t),byId=new Map(criteria.map(c=>[c.id,c]));
+ const t=f.rec.template,labels=C.reworkDisplayLabels(t);
  const list=f.roster.filter(s=>value(f,s.id).status==='present').map(s=>({s,rows:C.reworkRows(t,value(f,s.id)).filter(r=>['missing','unfinished','noMakeup'].includes(r.state))})).filter(x=>x.rows.length);
- const short=r=>{
-  const c=byId.get(r.id),label=c?.shortLabel||r.label;
-  // Preserve the actual criterion identity even when two short labels match.
-  return criteria.filter(x=>(x.shortLabel||x.label)===label).length>1?r.section+' · '+label:label;
- };
+ const short=r=>labels.get(r.id)||r.section;
  const part=(x,st)=>{
   const rows=x.rows.filter(r=>r.state===st);if(!rows.length)return '';
   return '<div class="rr-work-line" data-rr-work-category="'+st+'">'+(st==='missing'?'<small>Fehlt: </small>':st==='unfinished'?'<small>Beenden: </small>':'')+rows.map(r=>printing?e(short(r)):'<button class="rr-work-link" type="button" title="'+e(r.section+' · '+r.label)+'" data-rr-work-student="'+e(x.s.id)+'" data-rr-work-criterion="'+e(r.id)+'">'+e(short(r))+'</button>').join('<span class="rr-work-sep">, </span>')+'</div>';
