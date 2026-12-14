@@ -167,7 +167,7 @@ function deliveryPanel(f,b){
 }
 const workLabels={missing:'Fehlt – nacharbeiten',unfinished:'Vorhanden – beenden',noMakeup:'Anwesend, nicht bearbeitet – keine Nacharbeit',open:'Noch nicht kontrolliert / bewertet'};
 function workLegend(t){return C.criteria(t).some(C.isPageCheck)?'<p class="rr-work-legend"><strong>Seiten:</strong> ✓ fertig · ✕ fehlt (nacharbeiten) · ◐ unfertig (beenden) · ⊘ anwesend, nicht gemacht (keine Nacharbeit)</p>':'';}
-function workOverview(f){
+function workOverview(f,printing=false){
  const t=f.rec.template,criteria=C.criteria(t),byId=new Map(criteria.map(c=>[c.id,c]));
  const list=f.roster.filter(s=>value(f,s.id).status==='present').map(s=>({s,rows:C.reworkRows(t,value(f,s.id)).filter(r=>['missing','unfinished','noMakeup'].includes(r.state))})).filter(x=>x.rows.length);
  const short=r=>{
@@ -177,12 +177,12 @@ function workOverview(f){
  };
  const part=(x,st)=>{
   const rows=x.rows.filter(r=>r.state===st);if(!rows.length)return '';
-  return '<div class="rr-work-line" data-rr-work-category="'+st+'">'+(st==='missing'?'<small>Fehlt: </small>':st==='unfinished'?'<small>Beenden: </small>':'')+rows.map(r=>'<button class="rr-work-link" type="button" title="'+e(r.section+' · '+r.label)+'" data-rr-work-student="'+e(x.s.id)+'" data-rr-work-criterion="'+e(r.id)+'">'+e(short(r))+'</button>').join('<span class="rr-work-sep">, </span>')+'</div>';
+  return '<div class="rr-work-line" data-rr-work-category="'+st+'">'+(st==='missing'?'<small>Fehlt: </small>':st==='unfinished'?'<small>Beenden: </small>':'')+rows.map(r=>printing?e(short(r)):'<button class="rr-work-link" type="button" title="'+e(r.section+' · '+r.label)+'" data-rr-work-student="'+e(x.s.id)+'" data-rr-work-criterion="'+e(r.id)+'">'+e(short(r))+'</button>').join('<span class="rr-work-sep">, </span>')+'</div>';
  };
  const need=list.filter(x=>x.rows.some(r=>r.state!=='noMakeup')).length,blocked=list.filter(x=>x.rows.some(r=>r.state==='noMakeup')).length;
- return '<section class="rr-setup rr-work-overview"><div class="rr-note-head"><h3>Nacharbeit · '+e(cls(f.a.classId)?.name||'')+'</h3>'+button('Weiter korrigieren','data-rr-action="correct"')+'</div>'+
- '<p class="rr-work-summary">'+need+' mit Nacharbeit · '+blocked+' trotz Anwesenheit nicht bearbeitet</p>'+
- (list.length?'<table class="rr-work-table"><colgroup><col style="width:25%"><col style="width:40%"><col style="width:35%"></colgroup><thead><tr><th>Kind</th><th>Nacharbeiten / beenden</th><th>Anwesend, nicht bearbeitet<br><small>Keine Nacharbeit</small></th></tr></thead><tbody>'+list.map(x=>'<tr data-rr-work-child="'+e(x.s.id)+'"><th scope="row"><button class="rr-work-link" type="button" data-rr-jump="'+e(x.s.id)+'">'+e(x.s.name)+'</button></th><td>'+(part(x,'missing')+part(x,'unfinished')||'–')+'</td><td>'+(part(x,'noMakeup')||'–')+'</td></tr>').join('')+'</tbody></table>':'<p>Keine eingetragenen Nacharbeiten oder ausgeschlossenen Seiten.</p>')+'</section>';
+ return '<section class="rr-setup rr-work-overview"><div class="rr-note-head"><h3>Nacharbeit · '+e(cls(f.a.classId)?.name||'')+'</h3>'+(printing?'':button('Liste drucken / PDF','data-rr-action="printWork"','primary')+button('Checkliste drucken','data-rr-action="printChecklist"')+button('Weiter korrigieren','data-rr-action="correct"'))+'</div>'+
+ (printing?'<p>'+e(t.title)+' · Stand: '+e(new Date().toLocaleDateString('de-DE'))+'</p>':'')+'<p class="rr-work-summary">'+need+' mit Nacharbeit · '+blocked+' trotz Anwesenheit nicht bearbeitet</p>'+
+ (list.length?'<table class="rr-work-table"><colgroup><col style="width:25%"><col style="width:40%"><col style="width:35%"></colgroup><thead><tr><th>Kind</th><th>Nacharbeiten / beenden</th><th>Anwesend, nicht bearbeitet<br><small>Keine Nacharbeit</small></th></tr></thead><tbody>'+list.map(x=>'<tr'+(printing?'':' data-rr-work-child="'+e(x.s.id)+'"')+'><th scope="row">'+(printing?e(x.s.name):'<button class="rr-work-link" type="button" data-rr-jump="'+e(x.s.id)+'">'+e(x.s.name)+'</button>')+'</th><td>'+(part(x,'missing')+part(x,'unfinished')||'–')+'</td><td>'+(part(x,'noMakeup')||'–')+'</td></tr>').join('')+'</tbody></table>':'<p>Keine eingetragenen Nacharbeiten oder ausgeschlossenen Seiten.</p>')+'</section>';
 }
 function correct(f){
  if(!f.rec.template)return setup(f);
@@ -194,7 +194,7 @@ function correct(f){
  (b.status!=='present'?'<div class="rr-inactive">Nicht in die Bewertung einbezogen. Bereits vorhandene Eingaben bleiben erhalten.</div>':
  workLegend(f.rec.template)+'<div class="rr-matrix" style="--rr-columns:'+pages[f.page].length+'">'+pages[f.page].map(ch=>group(f,ch,b)).join('')+'</div>'+ (pages.length>1?'<div class="rr-paging">'+button('← Bereich','data-rr-action="pagePrev" '+(f.page===0?'disabled':''))+'<span>Ansicht '+(f.page+1)+' / '+pages.length+'</span>'+button('Bereich →','data-rr-action="pageNext" '+(f.page===pages.length-1?'disabled':''))+'</div>':'')+notePanel(f,b))+
  '<footer class="rr-bottom">'+(b.status==='present'&&f.rec.template.resultMode==='weighted-grade'?'<span title="Vorhandene Teilnoten, sonst berechnete Vorschläge">Gewichteter Wert: <strong>'+(proposed.weighted?.toFixed(2).replace('.',',')??'–')+'</strong></span>'+(policy.enabled?'<span>Mit Fristregel: <strong>'+(proposed.adjusted===null||proposed.adjusted===undefined?'offen':decimal(proposed.adjusted))+'</strong></span>':'')+'<label>Gesamtnote '+(proposed.finalGrade?'<small>Vorschlag: '+e(proposed.finalGrade)+'</small> ':'')+'<select data-rr-final><option value="">–</option>'+['1','2','3','4','5','6'].map(n=>'<option '+(b.finalGrade===n?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+(proposed.canApply?button('Vorschläge übernehmen','data-rr-action="applyGrades" title="G = 1 · M = 3,5 · S = 6; bestehende Noten bleiben erhalten"'):'')+(policy.enabled&&proposed.finalGrade&&b.finalGrade&&proposed.finalGrade!==b.finalGrade?button('Fristvorschlag übernehmen','data-rr-action="applyDeadlineGrade"'):''):'')+
- '<span class="rr-spacer"></span>'+button('Nacharbeit','data-rr-action="work"')+button('Rückgabe','data-rr-action="return"')+button('Fertig & weiter →','data-rr-action="finish" '+((p.complete||b.status!=='present')?'':'disabled'),'primary')+'</footer>';
+ '<span class="rr-spacer"></span>'+button('Nacharbeit','data-rr-action="work"')+button('Checkliste drucken','data-rr-action="printChecklist"')+button('Rückgabe','data-rr-action="return"')+button('Fertig & weiter →','data-rr-action="finish" '+((p.complete||b.status!=='present')?'':'disabled'),'primary')+'</footer>';
 }
 function returns(f){
  const complete=f.roster.filter(s=>studentProgress(f,s).complete);
@@ -225,6 +225,23 @@ function changeNote(f,b,raw){
  else if(c){b.notes[c.id]=s;}else{b.sectionNotes[f.cid]=s;}
 }
 function rate(f,cid,l){const c=C.criteria(f.rec.template).find(x=>x.id===cid);if(!c||!C.validValue(c,l))return;f.cid=cid;f.showAll=false;update(f,b=>{const marked=!!b.pageWork?.[cid];C.clearPageWork(b,cid);if(!marked&&b.values[cid]===l)delete b.values[cid];else b.values[cid]=l;});q('[data-rr-select="'+cid+'"]')?.focus();}
+function printSheet(win,title,body,extraCSS=''){
+ if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');
+ win.document.open();win.document.write('<!doctype html><html lang="de"><meta charset="utf-8"><title>'+e(title)+'</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:11pt Arial,sans-serif;color:#111;margin:0}h1{font-size:17pt;margin:0 0 6px}h2,h3{font-size:13pt;margin:8px 0 4px}p{margin:4px 0 8px}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #999;padding:5px 7px;text-align:left;vertical-align:top;overflow-wrap:anywhere}thead{display:table-header-group}thead th{background:#eee}tr{break-inside:avoid}small{font-size:9pt}.rr-work-line small{font-weight:bold;font-size:inherit}.rr-work-summary{font-weight:bold}.rr-work-overview h3{font-size:17pt;margin:0}button{margin:0 0 10px;padding:6px 12px}@media print{button{display:none}}'+extraCSS+'</style><button onclick="window.print()">Drucken / PDF speichern</button>'+body+'</html>');win.document.close();win.focus();
+}
+function checklistHtml(f){
+ const t=f.rec.template;
+ const sections=t.sections.map(g=>{
+  const list=g.criteria.map(c=>{
+   // The presence criterion is a simple task, not the teacher's decision rule.
+   const isPresence=g.competencyLink?.presenceId===c.id||(!g.competencyLink&&c.trackPageWork===true&&!c.sentenceMinimum);
+   const text=isPresence?'Die Seite / der Bereich ist vorhanden und fertig.':c.sentenceMinimum?'Ich habe mindestens drei eigene Sätze geschrieben.':c.label;
+   return '<li><span class="rr-print-box" aria-hidden="true"></span><span>'+e(text)+'</span></li>';
+  }).join('');
+  return '<section class="rr-print-section"><h2>'+e(g.title)+'</h2>'+(g.competencyLink?'<p class="rr-print-comp">'+e(g.competencyLink.text)+'</p>':'')+'<ul>'+list+'</ul></section>';
+ }).join('');
+ return '<h1>Meine Checkliste</h1><p>'+e(t.title)+'</p><p>Name: ______________________________ &nbsp; Datum: ______________</p><p>Prüfe jede Aufgabe. Setze einen Haken, wenn du sie erfüllt hast. Was fehlt oder noch nicht gelungen ist, kannst du gezielt bearbeiten oder verbessern. Beachte die mit der Lehrkraft vereinbarte Nacharbeit.</p><div class="rr-print-checklist">'+sections+'</div>';
+}
 function print(f,list,win){
  if(!list.length){win?.close();return;}
  if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');
@@ -284,6 +301,14 @@ async function action(f,a,el){
   if(!selected)throw Error('Bitte einen kurzen Satz schreiben oder markieren.');
   if(!confirm('Diesen Text dauerhaft wiederverwenden? Keine Namen oder individuellen persönlichen Angaben speichern.'))return;
   f.rec.library=C.addPhrase(f.rec.library,c||{label:''},c?b.values[c.id]:'',selected,a==='saveGeneric'||!c);dirty(f);paint(f);return;
+ }
+ if(a==='printWork'||a==='printChecklist'){
+  if(!f.rec.template)return;
+  const win=window.open('','_blank');if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');
+  if(!await flush(f)||current()!==f){win.close();return;}
+  if(a==='printWork')printSheet(win,'Nacharbeitsliste',workOverview(f,true));
+  else printSheet(win,'Checkliste',checklistHtml(f),'.rr-print-checklist{column-count:2;column-gap:8mm}.rr-print-section{break-inside:auto;margin:0 0 10px}.rr-print-section h2{break-after:avoid;border-bottom:1px solid #999;padding-bottom:3px}.rr-print-comp{font-size:10pt;margin-bottom:5px}.rr-print-section ul{padding:0;margin:0;list-style:none}.rr-print-section li{display:flex;align-items:flex-start;gap:6px;margin:0 0 5px;break-inside:avoid;font-size:10pt;line-height:1.28}.rr-print-box{display:inline-block;flex:0 0 11px;height:11px;border:1px solid #333;margin-top:2px}');
+  return;
  }
  if(a==='printAll'){const win=window.open('','_blank');if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');if(!await flush(f)){win.close();return;}print(f,f.roster.filter(s=>studentProgress(f,s).complete),win);}
 }
@@ -361,7 +386,7 @@ const prevWire=wire;wire=function(){
   const host=q('.v214-workspace-head');if(host&&!q('[data-rr-open]',host)){const b=document.createElement('button');b.type='button';b.className='secondary';b.dataset.rrOpen=v200Eval.assessmentId;b.textContent='Bewertungsraster / Ersatzleistung';b.onclick=()=>void open(b.dataset.rrOpen);host.append(b);}
  }
 };
-const prevRender=render;render=function(){prevRender();const el=q('.brand small');if(el)el.textContent=state.settings.schoolYear+' · V0.33.72';};
+const prevRender=render;render=function(){prevRender();const el=q('.brand small');if(el)el.textContent=state.settings.schoolYear+' · V0.33.73';};
 window.SchulcockpitReplacementWorkspaceV3356={open,recordKey};
 window.addEventListener('resize',()=>{const f=current();if(f?.mode==='correct'&&!document.activeElement?.matches('[data-rr-note],[data-rr-points]'))paint(f);});
 window.addEventListener('beforeunload',ev=>{if(flow&&(flow.revising||flow.saved<flow.edit)){ev.preventDefault();ev.returnValue='';}});
