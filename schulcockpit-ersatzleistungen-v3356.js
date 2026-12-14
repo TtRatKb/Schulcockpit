@@ -238,16 +238,62 @@ function checklistHtml(f){
  }).join('');
  return '<h1>Meine Checkliste</h1><p>'+e(t.title)+'</p><p>Name: ______________________________ &nbsp; Datum: ______________</p><p>Prüfe jede Aufgabe. Setze einen Haken, wenn du sie erfüllt hast. Was fehlt oder noch nicht gelungen ist, kannst du gezielt bearbeiten oder verbessern. Beachte die mit der Lehrkraft vereinbarte Nacharbeit.</p><div class="rr-print-checklist">'+sections+'</div>';
 }
+// V3376: print-only layout, matching the pastel classwork reports (V233).
+// Do not recompute or replace saved grades; use the existing competency proposal.
+function reportTone(v){
+ const k=String(v||'').trim().toUpperCase();
+ return ['E','G','GUT','ERREICHT'].includes(k)?'good':['TE','M','MITTEL','TEILWEISE ERREICHT'].includes(k)?'mid':['NNE','S','SCHLECHT','NOCH NICHT ERREICHT'].includes(k)?'low':'neutral';
+}
+function reportBadge(label,tone='neutral'){return '<span class="report-badge tone-'+tone+'">'+e(label)+'</span>';}
+function reportRating(c,b){
+ const v=b.values[c.id];
+ if(c.sentenceMinimum){
+  const n=C.sentenceCount(v);
+  return n===3?reportBadge('Ja · mindestens 3 Sätze','good'):n?reportBadge('Nein · '+n+(n===1?' Satz':' Sätze'),'mid'):reportBadge(v===0?'Nein · Anzahl offen':'Offen');
+ }
+ if(C.isPageCheck(c)){
+  const s=C.pageState(c,b);
+  if(s==='done')return reportBadge('Vorhanden / fertig','good');
+  if(s==='missing')return reportBadge('Fehlt – nacharbeiten','low');
+  if(s==='unfinished')return reportBadge('Vorhanden – beenden','mid');
+  if(s==='noMakeup')return reportBadge('Nicht bearbeitet – keine Nacharbeit','low');
+ }
+ if(c.type==='scale'){const l=c.levels.find(l=>l.id===v);return l?reportBadge(l.label,reportTone(l.shortLabel)):reportBadge('Offen');}
+ if(c.type==='checkbox')return v===1?reportBadge('Ja','good'):v===0?reportBadge('Nein','low'):reportBadge('Offen');
+ if(c.type==='points')return v===undefined||v===null?reportBadge('Offen'):reportBadge(v.toLocaleString('de-DE',{maximumFractionDigits:2})+' / '+c.max.toLocaleString('de-DE',{maximumFractionDigits:2})+' P.');
+ return '';
+}
+function reportCompetencies(f,t,b){
+ const groups=t.sections.filter(g=>g.competencyLink);
+ if(!groups.length)return '';
+ return '<div class="report-summary"><h2>Deine Kompetenzen auf einen Blick</h2><table class="report-table report-competencies"><colgroup><col><col style="width:29%"></colgroup><thead><tr><th>Kompetenz</th><th>Vorschlag</th></tr></thead><tbody>'+groups.map(g=>{
+  const l=linkedCompetency(f,g),p=l&&C.competencyProposal(t,g,b);
+  const rating=!l?'Zuordnung prüfen':p?p.status+' · '+(Math.round(p.pct*10)/10).toLocaleString('de-DE')+' %':'Offen';
+  return '<tr class="tone-'+reportTone(p?.status)+'"><td><strong>'+e(g.title)+'</strong><div class="report-sub">'+e(g.competencyLink.text)+'</div>'+(p?.reason?'<div class="report-sub">'+e(p.reason)+'</div>':'')+'</td><td>'+reportBadge(rating,reportTone(p?.status))+'</td></tr>';
+ }).join('')+'</tbody></table><p class="report-hint">E = erreicht · TE = teilweise erreicht · NNE = noch nicht erreicht. Dies sind Vorschläge aus dieser Ersatzleistung.</p></div>';
+}
+function reportSection(t,g,b){
+ return '<section class="report-section"><h2><span>'+e(g.title)+'</span>'+(g.weight===null?'':'<span class="report-weight">'+e(g.weight)+' %</span>')+'</h2><table class="report-table"><colgroup><col><col style="width:27%"></colgroup><thead><tr><th>Kriterium / Rückmeldung</th><th>Bewertung</th></tr></thead><tbody>'+g.criteria.map(c=>{
+  const v=b.values[c.id],note=[c.type==='text'?v||'':'',b.notes[c.id]||''].filter(Boolean).join('\n');
+  const label=C.isPageCheck(c)&&!c.sentenceMinimum&&g.competencyLink?.presenceId===c.id?'Seite vorhanden und fertig':c.label;
+  return '<tr><td'+(c.type==='text'?' colspan="2"':'')+'>'+e(label)+(note?'<div class="report-feedback">'+e(note)+'</div>':'')+'</td>'+(c.type==='text'?'':'<td>'+reportRating(c,b)+'</td>')+'</tr>';
+ }).join('')+'</tbody></table>'+
+ (b.sectionNotes[g.id]?'<div class="report-note"><strong>Weitere Rückmeldung</strong><div>'+e(b.sectionNotes[g.id])+'</div></div>':'')+
+ ((b.delivery?.[g.id]||t.resultMode==='weighted-grade')?'<div class="report-section-result">'+(b.delivery?.[g.id]?'<span>Abgabe: '+e(deliveryLabel(b.delivery[g.id]))+'</span>':'')+(t.resultMode==='weighted-grade'?'<strong>Teilnote: '+e(b.grades[g.id])+'</strong>':'')+'</div>':'')+'</section>';
+}
 function print(f,list,win){
  if(!list.length){win?.close();return;}
  if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');
+ const t=f.rec.template,c=cls(f.a.classId),date=f.a.date?String(f.a.date).replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3.$2.$1'):'';
  const html=list.map(s=>{
-  const b=value(f,s.id),t=f.rec.template;
-  return '<article><h1>'+e(t.title)+'</h1><p>Für: <b>'+e(s.name)+'</b> · '+e(cls(f.a.classId)?.name||'')+'</p>'+
-   t.sections.map(g=>'<section><h2>'+e(g.title)+(g.weight===null?'':' ('+g.weight+' %)')+'</h2><table><thead><tr><th>Kriterium</th><th>Bewertung</th><th>Bemerkung</th></tr></thead><tbody>'+g.criteria.map(c=>{const v=b.values[c.id];return '<tr><td>'+e(c.label)+'</td><td>'+e(c.sentenceMinimum?(C.sentenceCount(v)===3?'Ja · mindestens 3 Sätze':C.sentenceCount(v)?'Nein · '+C.sentenceCount(v)+' Satz/Sätze':v===0?'Nein · Anzahl offen':'Offen'):C.isPageCheck(c)&&workLabels[C.pageState(c,b)]?workLabels[C.pageState(c,b)]:c.type==='scale'?c.levels.find(l=>l.id===v)?.label||'':c.type==='checkbox'?(v===1?'Ja / vorhanden':v===0?'Nein / fehlt':'Offen'):c.type==='points'?v+' / '+c.max:'')+'</td><td>'+e(c.type==='text'?v||'':b.notes[c.id]||'')+'</td></tr>';}).join('')+'</tbody></table>'+(g.competencyLink?competencySummary(f,g,b):'')+(b.sectionNotes[g.id]?'<p>Weitere Bemerkungen: '+e(b.sectionNotes[g.id])+'</p>':'')+(b.delivery?.[g.id]?'<p>Abgabe: '+e(deliveryLabel(b.delivery[g.id]))+'</p>':'')+(t.resultMode==='weighted-grade'?'<p class="grade">Teilnote: '+e(b.grades[g.id])+'</p>':'')+'</section>').join('')+
-   (t.resultMode==='weighted-grade'?'<h2>Gesamtnote: '+e(b.finalGrade)+'</h2>':'')+'</article>';
+  const b=value(f,s.id);
+  return '<article class="report"><header class="report-header"><div class="report-kicker"><span>ERSATZLEISTUNG · '+e(c?.subject||'')+'</span><span>'+e(state.settings.schoolYear||'')+'</span></div><h1>'+e(t.title)+'</h1><p class="report-subtitle">Deine Rückmeldung</p><div class="report-meta"><strong>'+e(s.name)+'</strong><span>Klasse '+e(c?.name||'')+(date?' · '+e(date):'')+'</span></div></header>'+
+   (t.resultMode==='weighted-grade'?'<div class="report-grade"><strong>Gesamtnote: '+e(b.finalGrade)+'</strong><span>'+t.sections.map(g=>e(g.title)+': '+e(b.grades[g.id])+(g.weight===null?'':' ('+e(g.weight)+' %)')).join(' · ')+'</span></div>':'')+
+   reportCompetencies(f,t,b)+t.sections.map(g=>reportSection(t,g,b)).join('')+
+   '<footer class="report-sign"><span>Kürzel / Unterschrift der Fachlehrkraft</span>'+(f.a.parentSignatureRequiredV204===true?'<span>Unterschrift eines Erziehungsberechtigten</span>':'')+'</footer></article>';
  }).join('');
- win.document.open();win.document.write('<!doctype html><html lang="de"><meta charset="utf-8"><title>Bewertungsbögen</title><style>@page{size:A4;margin:13mm}body{font:11pt Arial,sans-serif;color:#111}h1{font-size:17pt;margin:0}h2{font-size:12pt;margin:12px 0 5px}p{margin:5px 0;white-space:pre-wrap}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #aaa;padding:4px 6px;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap}th:nth-child(1){width:44%}th:nth-child(2){width:16%}th{background:#eee}tr{break-inside:avoid}thead{display:table-header-group}article+article{break-before:page}.grade{text-align:right}@media print{button{display:none}}</style><button onclick="window.print()">Drucken / PDF speichern</button>'+html+'</html>');win.document.close();win.focus();
+ const css='@page{size:A4;margin:13mm}*{box-sizing:border-box}body{--ink:#3b4055;--muted:#6d6d83;--line:#dcd8e5;--dark:#66617e;--soft:#f7f1fa;--stripe:#fcfbfd;--accent:#b88abb;--good:#d9efdf;--mid:#ffedc6;--low:#f8dce1;--feedback:#eff8f1;--feedback-bar:#75ae8d;font:10pt Arial,sans-serif;color:var(--ink);margin:0;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}body.mono{--ink:#181818;--muted:#505050;--line:#bababa;--dark:#313131;--soft:#f1f1f1;--stripe:#fff;--accent:#555;--good:#e5e5e5;--mid:#dcdcdc;--low:#d1d1d1;--feedback:#eee;--feedback-bar:#595959}.report-toolbar{display:flex;gap:12px;align-items:center;margin-bottom:16px;padding:8px;background:var(--soft)}.report-toolbar button{padding:7px 12px}.report+.report{break-before:page}.report-header{border-top:4px solid var(--accent);border-bottom:1px solid var(--line);padding:10px 0 8px;break-inside:avoid}.report-kicker,.report-meta{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:9pt}.report-kicker{font-weight:bold;letter-spacing:.04em}.report h1{font: bold 22pt Georgia,serif;margin:6px 0 2px;overflow-wrap:anywhere}.report-subtitle{margin:0 0 9px;color:var(--muted);font-weight:bold}.report-meta strong{font-size:12pt;color:var(--ink)}.report h2{font-size:11pt;margin:0 0 4px;break-after:avoid}.report-grade{margin:10px 0;background:var(--soft);border-left:4px solid var(--accent);padding:8px 10px;display:flex;flex-direction:column;gap:3px;break-inside:avoid}.report-grade strong{font-size:15pt}.report-grade span{font-size:9pt;color:var(--muted)}.report-summary{margin:12px 0}.report-table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:9.5pt}.report-table th,.report-table td{border:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}.report-table thead{display:table-header-group}.report-table thead th{background:var(--dark);color:white;font-weight:bold;font-size:9pt}.report-table tr{break-inside:avoid}.report-table tbody tr:nth-child(even){background:var(--stripe)}.report-badge{display:inline-block;padding:3px 6px;border-radius:4px;background:var(--soft);font-weight:bold;line-height:1.3;max-width:100%;overflow-wrap:anywhere}.report-badge.tone-good{background:var(--good)}.report-badge.tone-mid{background:var(--mid)}.report-badge.tone-low{background:var(--low)}.report-sub,.report-hint{font-size:9pt;color:var(--muted);margin:3px 0}.report-section{margin:12px 0}.report-section h2{display:flex;justify-content:space-between;gap:8px;border-left:3px solid var(--accent);background:var(--soft);padding:6px 8px;overflow-wrap:anywhere}.report-weight{white-space:nowrap;color:var(--muted)}.report-feedback,.report-note{background:var(--feedback);border-left:3px solid var(--feedback-bar);padding:5px 7px;margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.report-note{margin-top:5px;break-inside:avoid}.report-note strong{display:block;margin-bottom:2px}.report-section-result{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--soft);padding:5px 8px;font-size:9pt;break-inside:avoid}.report-section-result strong{margin-left:auto}.report-sign{display:flex;justify-content:space-between;gap:20px;margin-top:27px;break-inside:avoid;color:var(--muted);font-size:8pt}.report-sign span{border-top:1px solid var(--muted);padding-top:4px;min-width:42%}@media screen{body{max-width:210mm;margin:16px auto;padding:10mm;box-shadow:0 0 6px #ddd}.report+.report{margin-top:24px;padding-top:12px;border-top:1px dashed #bbb}}@media print{.report-toolbar{display:none}}';
+ win.document.open();win.document.write('<!doctype html><html lang="de"><meta charset="utf-8"><title>Rückgabebögen – '+e(t.title)+'</title><style>'+css+'</style><body><div class="report-toolbar"><button onclick="window.print()">Drucken / PDF speichern</button><label>Druckversion <select onchange="document.body.classList.toggle(\'mono\',this.value===\'mono\')"><option value="color">Farbig</option><option value="mono">Schwarz-Weiß</option></select></label></div>'+html+'</body></html>');win.document.close();win.focus();
 }
 async function action(f,a,el){
  if(f.revising)return;
