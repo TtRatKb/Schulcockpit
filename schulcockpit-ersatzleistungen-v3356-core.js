@@ -92,28 +92,34 @@ function setPageWork(c,b,status){
 }
 // Display only the task or page, not the positively worded rubric check.
 function reworkDisplayLabels(t){
- const strip=s=>String(s||'').trim().replace(/[?!.]+$/,'').replace(/\s+(?:vorhanden(?:\s+und\s+fertig)?|da|enthalten|abgegeben|fertig)$/i,'').trim();
- const generic=s=>/^(?:seite(?:n)?(?:\s*\/\s*stern)?|stern|bereich|falt(?:heft|buch)|vollständigkeit)$/i.test(s);
+ // Use the explicitly linked page title, never its rubric question or scoring instructions.
  const sectionTitle=s=>{
   const title=String(s).replace(/^\s*\d+[.)]\s*/,'').trim();
-  // Keep the topic and printed page numbers in standard folded-book headings.
   const m=title.match(/^(.+?)\s+[–—-]\s+.+?\s*\(Faltheft\s+(S\.\s*[^)]+)\)$/i);
   return m?m[1]+' ('+m[2]+')':title.replace(/\(Faltheft\s+(S\.\s*[^)]+)\)/i,'($1)');
  };
+ // Unlinked rubrics may check several individual pages in one section. Retain
+ // explicit page numbers/objects, but never fall back to the full criterion prose.
+ const shortObject=s=>{
+  const v=String(s||'').trim().split(/[?;=]/,1)[0].replace(/[!.]+$/,'').replace(/\s+(?:vorhanden(?:\s+und\s+fertig)?|da|enthalten|abgegeben|fertig)$/i,'').trim();
+  if(!v||v.length>48||/^(?:seite(?:n)?(?:\s*\/\s*stern)?|stern|bereich|falt(?:heft|buch)(?:teil)?|vollständigkeit)$/i.test(v)||/\b(?:vorhanden|fehlt|da|enthalten|abgegeben)\b/i.test(v))return '';
+  return v;
+ };
  const items=[];
  for(const g of t.sections){
-  const checks=g.criteria.filter(c=>isPageCheck(c)&&!c.sentenceMinimum);
-  for(const c of checks){
-   const labels=[strip(c.shortLabel),strip(c.label)].filter(Boolean);
-   const specific=labels.find(s=>!generic(s)),section=sectionTitle(g.title);
-   const object=labels[0]||'';
-   const label=specific||(checks.length>1&&object?section+' · '+object:section);
-   items.push({id:c.id,label,section,specific:!!specific});
+  const checks=g.criteria.filter(c=>isPageCheck(c)&&!c.sentenceMinimum),section=sectionTitle(g.title);
+  for(const [i,c] of checks.entries()){
+   const linked=g.competencyLink?.presenceId===c.id;
+   const numbered=[c.shortLabel,c.label].map(shortObject).find(s=>/^(?:seite|s\.|stern|teil)\s*\d+(?:\s*[–-]\s*\d+)?$/i.test(s));
+   const short=shortObject(c.shortLabel);
+   const specific=!linked&&(numbered||(checks.length>1&&short));
+   const label=specific||section;
+   items.push({id:c.id,label,section,specific:!!specific,index:i+1,linked});
   }
  }
  const counts=new Map();
  for(const x of items)counts.set(x.label,(counts.get(x.label)||0)+1);
- return new Map(items.map(x=>[x.id,counts.get(x.label)>1&&x.specific&&x.section!==x.label?x.section+' · '+x.label:x.label]));
+ return new Map(items.map(x=>[x.id,counts.get(x.label)>1&&!x.linked?(x.specific&&x.section!==x.label?x.section+' · '+x.label:x.section+' · Teil '+x.index):x.label]));
 }
 function reworkRows(t,b){
  const rows=[];

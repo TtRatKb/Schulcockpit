@@ -137,3 +137,18 @@ console.log('V0.33.58 G/M/S suggestions and preservation of manual grades: OK');
  assert.equal(JSON.stringify(t),before);
  console.log('V3374: concise unambiguous work-order labels, no rubric mutation');
 }
+
+// V3375: actual long-form presence questions from the folded-book rubric.
+{
+ const t=C.validate({...f,resultMode:'none',sections:[
+  {id:'H',title:'1. Hirten – Leben mit Herausforderungen (Faltheft S. 1–2)',criteria:[{id:'h',label:'Faltheftteil zu den Hirten vorhanden? 1 = vorhanden, 0 = fehlt. Bei begründetem Fehlen zunächst als fehlenden Nachweis klären, nicht automatisch als Leistungsversagen werten',shortLabel:'Seite vorhanden',type:'points',max:1}]},
+  {id:'M',title:'2. Maria – Angst und Vertrauen (Faltheft S. 3–4)',criteria:[{id:'m',label:'Faltheftteil zu Maria vorhanden? 1 = vorhanden, 0 = fehlt',shortLabel:'Seite vorhanden',type:'points',max:1}]},
+  {id:'J',title:'3. Josef – Stern der Unterstützung (Faltheft S. 5–6)',criteria:[{id:'j',label:'Faltheftteil zu Josef mit Stern der Unterstützung vorhanden? 1 = vorhanden, 0 = fehlt',shortLabel:'Seite/Stern da',type:'points',max:1}]}
+ ]});
+ const before=JSON.stringify(t),labels=C.reworkDisplayLabels(t);
+ assert.deepEqual([...labels.values()],['Hirten (S. 1–2)','Maria (S. 3–4)','Josef (S. 5–6)']);
+ const b=C.blank();b.values={h:0,m:0,j:1};C.setPageWork(t.sections[0].criteria[0],b,'noMakeup');C.setPageWork(t.sections[2].criteria[0],b,'unfinished');
+ assert.deepEqual(C.reworkRows(t,b).map(r=>[labels.get(r.id),r.state]),[['Hirten (S. 1–2)','noMakeup'],['Maria (S. 3–4)','missing'],['Josef (S. 5–6)','unfinished']]);
+ assert.equal(JSON.stringify(t),before);
+ console.log('V3375: actual long rubric questions never leak into work-order labels');
+}
