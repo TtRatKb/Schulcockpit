@@ -90,6 +90,31 @@ function setPageWork(c,b,status){
  if(b.pageWork?.[c.id]===status){clearPageWork(b,c.id);delete b.values[c.id];return b;}
  (b.pageWork||={})[c.id]=status;b.values[c.id]=status==='unfinished'?1:0;return b;
 }
+// Display only the task or page, not the positively worded rubric check.
+function reworkDisplayLabels(t){
+ const strip=s=>String(s||'').trim().replace(/[?!.]+$/,'').replace(/\s+(?:vorhanden(?:\s+und\s+fertig)?|da|enthalten|abgegeben|fertig)$/i,'').trim();
+ const generic=s=>/^(?:seite(?:n)?(?:\s*\/\s*stern)?|stern|bereich|falt(?:heft|buch)|vollständigkeit)$/i.test(s);
+ const sectionTitle=s=>{
+  const title=String(s).replace(/^\s*\d+[.)]\s*/,'').trim();
+  // Keep the topic and printed page numbers in standard folded-book headings.
+  const m=title.match(/^(.+?)\s+[–—-]\s+.+?\s*\(Faltheft\s+(S\.\s*[^)]+)\)$/i);
+  return m?m[1]+' ('+m[2]+')':title.replace(/\(Faltheft\s+(S\.\s*[^)]+)\)/i,'($1)');
+ };
+ const items=[];
+ for(const g of t.sections){
+  const checks=g.criteria.filter(c=>isPageCheck(c)&&!c.sentenceMinimum);
+  for(const c of checks){
+   const labels=[strip(c.shortLabel),strip(c.label)].filter(Boolean);
+   const specific=labels.find(s=>!generic(s)),section=sectionTitle(g.title);
+   const object=labels[0]||'';
+   const label=specific||(checks.length>1&&object?section+' · '+object:section);
+   items.push({id:c.id,label,section,specific:!!specific});
+  }
+ }
+ const counts=new Map();
+ for(const x of items)counts.set(x.label,(counts.get(x.label)||0)+1);
+ return new Map(items.map(x=>[x.id,counts.get(x.label)>1&&x.specific&&x.section!==x.label?x.section+' · '+x.label:x.label]));
+}
 function reworkRows(t,b){
  const rows=[];
  for(const g of t.sections)for(const c of g.criteria){
@@ -282,7 +307,7 @@ function pages(t,w,h){
  const chunks=t.sections.flatMap(g=>{const out=[];for(let i=0;i<g.criteria.length;i+=rows)out.push({group:g,criteria:g.criteria.slice(i,i+rows),last:i+rows>=g.criteria.length});return out;});
  const out=[];for(let i=0;i<chunks.length;i+=wide?2:1)out.push(chunks.slice(i,i+(wide?2:1)));return out;
 }
-return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,isCheck,isPageCheck,pageState,clearPageWork,setPageWork,reworkRows,validValue,weighted,gradeSuggestions,applySuggestions,deliveryDefaults,deliveryPolicy,deliveryEntry,deliveryAdjustment,progress,addPhrase,suggestions,validateRecord,revisionPlan,revise,sentenceCount,competencyProposal,competencyRows,pages};
+return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,isCheck,isPageCheck,pageState,clearPageWork,setPageWork,reworkRows,reworkDisplayLabels,validValue,weighted,gradeSuggestions,applySuggestions,deliveryDefaults,deliveryPolicy,deliveryEntry,deliveryAdjustment,progress,addPhrase,suggestions,validateRecord,revisionPlan,revise,sentenceCount,competencyProposal,competencyRows,pages};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_REPLACEMENT_V3356;
 if(typeof window!=='undefined')window.SchulcockpitReplacementV3356=SC_REPLACEMENT_V3356;
