@@ -265,7 +265,7 @@ function replacementPdfPages(f,s,mono=false){
  const date=v233Date(f.a.date),name=s.name;
  const wrap=(v,w,sz,font='F1')=>String(v??'').split(/\r?\n/).flatMap(x=>v233Wrap(x,w,sz,font));
  function layout(sz){
-  const lh=sz*1.24,pad=3.2,blocks=[];
+  const lh=sz*1.24,pad=sz<=8.5?1.5:sz<=9?2:3.2,blocks=[];
   const block=(kind,lines,h,other={})=>blocks.push({kind,lines,h,...other});
   if(t.resultMode==='weighted-grade')block('grade',wrap('Gesamtnote: '+b.finalGrade,W-18,sz+3,'F2'),(sz+3)*1.24+9);
   for(const g of t.sections){
@@ -296,11 +296,12 @@ function replacementPdfPages(f,s,mono=false){
   }
   if(t.sections.some(g=>g.competencyLink)){const lines=wrap('E = erreicht · TE = teilweise erreicht · NNE = noch nicht erreicht. Kompetenzvorschläge aus dieser Ersatzleistung.',W-4,sz);block('legend',lines,lines.length*lh+8);}
   const title=wrap(t.title,W,18,'F4'),meta=wrap(name+'   ·   Klasse '+(course?.name||'')+(date?'   ·   '+date:''),W,10,'F2');
-  const top=775-title.length*21-meta.length*13;
+  const top=760-title.length*21-meta.length*13;
   return {sz,lh,pad,blocks,title,meta,top,total:blocks.reduce((n,x)=>n+x.h+(x.kind==='group'?5:0),0)};
  }
  let L;
  for(const sz of [10,9.5,9,8.5]){L=layout(sz);if(L.top-L.total>=floor)break;}
+ if(L.top-L.total<floor)L=layout(9.5);
  const pages=[];let out,y;
  function begin(cont=false){
   out=[];pages.push(out);v233Fill(out,X,813,43,4,p.accent);
@@ -311,6 +312,7 @@ function replacementPdfPages(f,s,mono=false){
   for(const line of L.meta){v233Text(out,X,yy,line,10,'F2',p.ink);yy-=13;}
   if(cont){v233Text(out,X,yy,'Deine Rückmeldung · Fortsetzung',8,'F2',p.muted);yy-=12;}
   v233Line(out,X,yy+4,R,yy+4,p.line);y=yy-2;
+  v233Fill(out,X,y-15,W,15,p.soft);v233Text(out,X+6,y-10,'Kriterium',8,'F2',p.muted);v233Text(out,X+cols[0]+6,y-10,'Bewertung',8,'F2',p.muted);v233Text(out,X+cols[0]+cols[1]+6,y-10,'Rückmeldung',8,'F2',p.muted);y-=15;
  }
  begin();
  const drawLines=(lines,x,top,font='F1',size=L.sz,col=p.ink,step=L.lh)=>lines.forEach((v,i)=>v233Text(out,x,top-L.pad-size-i*step,v,size,font,col));
