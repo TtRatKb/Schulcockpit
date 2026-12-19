@@ -152,3 +152,51 @@ console.log('V0.33.58 G/M/S suggestions and preservation of manual grades: OK');
  assert.equal(JSON.stringify(t),before);
  console.log('V3375: actual long rubric questions never leak into work-order labels');
 }
+
+
+// V3378: explicit neutral absence, non-destructive page gating and competence-specific bonus weights.
+{
+ const levels=[{id:'e',label:'Erreicht',shortLabel:'E'},{id:'te',label:'Teilweise',shortLabel:'TE'},{id:'nne',label:'Nicht erreicht',shortLabel:'NNE'}];
+ const scale=id=>({id,label:id,type:'scale',levels});
+ const link=(id,presenceId,more={})=>({id,text:id,reachedMinPct:70,partialMinPct:50,...(presenceId?{presenceId}:{}),...more});
+ const page={id:'Page',label:'Seite vorhanden',type:'checkbox',trackPageWork:true};
+ const raw={schema:C.SCHEMA,origin:'provided',title:'Synthetic assessment',resultMode:'none',sections:[
+  {id:'A',title:'A',criteria:[page,scale('Required1'),scale('Required2'),scale('Creative')],competencyLink:link('CompA','Page',{weights:{Required1:2},bonusIds:['Creative'],bonusMaxPct:10})},
+  {id:'B',title:'B',criteria:[scale('Order'),scale('Cover')],competencyLink:link('CompB',null,{extraIds:['Creative'],weights:{Creative:2},bonusIds:['Cover'],bonusMaxPct:10})}
+ ]};
+ const t=C.validate(raw),[a,g]=t.sections,b=C.blank();
+ b.values={Page:1,Required1:'e',Required2:'te',Creative:'nne',Order:'e',Cover:'nne'};
+ assert.equal(C.competencyProposal(t,a,b).pct,2.5/3*100);
+ assert.equal(C.competencyProposal(t,g,b).pct,1/3*100);
+ b.values.Creative='e';assert.equal(C.competencyProposal(t,a,b).pct,2.5/3*100+10);assert.equal(C.competencyProposal(t,g,b).pct,100);
+ b.values.Required1='te';b.values.Required2='te';b.values.Creative='nne';
+ assert.equal(C.competencyProposal(t,a,b).pct,50);b.values.Creative='e';assert.equal(C.competencyProposal(t,a,b).pct,60);
+ b.notes.Required1='Preserve';C.setPageWork(a.criteria[0],b,'excused');
+ assert.equal(C.pageState(a.criteria[0],b),'excused');assert.equal(C.competencyProposal(t,a,b),null);
+ assert.equal(C.competencyProposal(t,g,b).pct,100);assert.equal(C.progress(t,b).complete,true);
+ assert.equal(C.reworkRows(t,b).length,0);assert.equal(C.competencyRows(t,{S:b},[{id:'S'}],[{id:'CompA',text:'CompA'},{id:'CompB',text:'CompB'}]).length,1);
+ const r=C.validateRecord({...C.record(),template:t,students:{S:b}});assert.equal(r.students.S.notes.Required1,'Preserve');assert.equal(r.students.S.values.Creative,'e');
+ assert.deepEqual(C.validateRecord(JSON.parse(JSON.stringify(r))),r);
+ C.setPageWork(a.criteria[0],b,'noMakeup');assert.equal(C.competencyProposal(t,a,b).status,'NNE');assert.equal(C.competencyProposal(t,g,b).status,'NNE');
+ assert.equal(C.progress(t,b).complete,true);assert.equal(C.reworkRows(t,b)[0].state,'noMakeup');
+ C.setPageWork(a.criteria[0],b,'noMakeup');assert.equal(C.progress(t,b).complete,false);b.values.Page=1;
+ assert.equal(C.competencyProposal(t,a,b).pct,60);
+ const empty=C.blank();empty.values={Order:'e',Cover:'nne'};C.setPageWork(a.criteria[0],empty,'excused');assert.equal(C.progress(t,empty).complete,true);
+ const previous=C.clone(raw);delete previous.sections[0].competencyLink.weights;delete previous.sections[0].competencyLink.bonusIds;delete previous.sections[0].competencyLink.bonusMaxPct;
+ const revised=C.revise({...C.record(),template:C.validate(previous),students:{S:r.students.S}},raw,'now');
+ assert.deepEqual(revised.students.S,r.students.S);assert.equal(revised.template.sections[0].competencyLink.weights.Required1,2);
+ for(const invalid of [{weights:{Page:2}},{bonusIds:['unknown']},{bonusIds:['Required1','Required2','Creative']},{bonusMaxPct:101}]){
+  const copy=C.clone(raw);Object.assign(copy.sections[0].competencyLink,invalid);assert.throws(()=>C.validate(copy));
+ }
+ console.log('V3378: weighted core, optional bonus, neutral absence, page completion, archive and backup OK');
+}
+{
+ const level=[{id:'e',label:'Erreicht',shortLabel:'E'},{id:'n',label:'Nicht erreicht',shortLabel:'NNE'}];
+ const t=C.validate({schema:C.SCHEMA,origin:'provided',title:'Evidence',resultMode:'none',sections:[
+  {id:'A',title:'Page',competencyLink:{id:'Acomp',text:'A',presenceId:'P',reachedMinPct:70,partialMinPct:50},criteria:[{id:'P',label:'Seite vorhanden',type:'checkbox'}, {id:'X',label:'Creative task',type:'scale',levels:level}]},
+  {id:'B',title:'Book',competencyLink:{id:'Bcomp',text:'B',extraIds:['X'],requireExtraEvidence:true,reachedMinPct:70,partialMinPct:50},criteria:[{id:'Y',label:'Order',type:'scale',levels:level}]}
+ ]});
+ const b=C.blank();b.values={Y:'e'};C.setPageWork(t.sections[0].criteria[0],b,'excused');
+ assert.equal(C.competencyProposal(t,t.sections[1],b),null);
+ C.setPageWork(t.sections[0].criteria[0],b,'noMakeup');assert.equal(C.competencyProposal(t,t.sections[1],b).status,'TE');
+}
