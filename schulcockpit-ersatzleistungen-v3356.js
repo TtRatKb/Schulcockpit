@@ -66,7 +66,7 @@ function studentProgress(f,s){return C.progress(f.rec.template,value(f,s.id));}
 function statusLabel(f,s){const b=value(f,s.id);if(b.status==='missing')return 'Nicht abgegeben';if(b.status==='excluded')return 'Nicht gewertet';const p=studentProgress(f,s);return p.complete?'Fertig':p.started?'Begonnen':'Offen';}
 function prompt(f){
  const sample={schema:C.SCHEMA,origin:'provided',title:'Titel',resultMode:'weighted-grade',sections:[{id:'A',title:'Bereich',weight:100,criteria:[{id:'A1',label:'Originalwortlaut',shortLabel:'Kurzbezeichnung',type:'scale',levels:[{id:'gut',label:'gut',shortLabel:'G'},{id:'mittel',label:'mittel',shortLabel:'M'},{id:'schlecht',label:'schlecht',shortLabel:'S'}],phrases:[{level:'gut',text:'Klar und nachvollziehbar.'},{level:'mittel',text:'Teilweise nachvollziehbar.'},{level:'schlecht',text:'Noch nicht nachvollziehbar.'}]}]}]};
- return 'Schulcockpit – Bewertungsbogen für eine Ersatzleistung\n\nLies ausschließlich die anonymen Aufgaben/Vorlagen in diesem Paket. Erstelle KEINE individuelle Schülerbewertung. Keine Namen oder persönlichen Angaben in der Antwort. Bei vorhandenem Raster: origin=provided, erhalte sämtliche Originalkriterien, Reihenfolge, Stufen und Gewichte; shortLabel darf sie für die Korrektur kürzen. Weitere Bemerkungen je Bereich werden automatisch angeboten. Bei Entwurf aus Aufgaben: origin=proposed, nur angekündigte bzw. aus den Aufgaben belegbare Kriterien verwenden, Rückfragen bei fehlender Grundlage. Kurze konkrete, wertschätzende Textbausteine (2–4 je Stufe), ohne Behauptungen über konkrete Schüler. Keine Noten aus qualitativen Stufen erfinden. resultMode=weighted-grade nur bei belegten Teilnotengewichten (Summe 100), sonst none. Stufen frei definierbar (2–6 pro Kriterium); für Klasse 5–7 bei entsprechendem Auftrag E/TE/NNE. Für reine Ja/Nein- bzw. Vorhanden/Nicht-vorhanden-Kriterien (z. B. jede Faltbuchseite vorhanden) immer type=checkbox mit max=1 verwenden, keine numerischen Eingabefelder und keine levels; 1=ja, 0=nein, leer=noch nicht geprüft. Für Seiten-/Vollständigkeitskriterien zusätzlich trackPageWork=true setzen; Schulcockpit verwaltet unfertige Seiten und nicht erlaubte Nacharbeit separat. Keine individuellen Seitenstatus im Import vorgeben. Alternativ type=points mit max>0 für echte Punkteskalen oder type=text (Freitext). Keine levels bei points/text/checkbox; phrases.level="" für allgemeine Bausteine. Alle IDs eindeutig und stabil. Ausschließlich einen gültigen JSON-Block zwischen SCHULCOCKPIT_REPLACEMENT_IMPORT-Markern ausgeben, keine Beispielwerte übernehmen.\n\nAnonymer Zusatzauftrag:\n'+f.context+'\n\nStruktur:\n<SCHULCOCKPIT_REPLACEMENT_IMPORT>\n'+JSON.stringify(sample,null,2)+'\n</SCHULCOCKPIT_REPLACEMENT_IMPORT>'+competencyPrompt(f);
+ return 'Schulcockpit – Bewertungsbogen für eine Ersatzleistung\n\nLies ausschließlich die anonymen Aufgaben/Vorlagen in diesem Paket. Erstelle KEINE individuelle Schülerbewertung. Keine Namen oder persönlichen Angaben in der Antwort. Bei vorhandenem Raster: origin=provided, erhalte sämtliche Originalkriterien, Reihenfolge, Stufen und Gewichte; shortLabel darf sie für die Korrektur kürzen. Weitere Bemerkungen je Bereich werden automatisch angeboten. Bei Entwurf aus Aufgaben: origin=proposed, nur angekündigte bzw. aus den Aufgaben belegbare Kriterien verwenden, Rückfragen bei fehlender Grundlage. Kurze konkrete, wertschätzende Textbausteine (2–4 je Stufe), ohne Behauptungen über konkrete Schüler. Keine Noten aus qualitativen Stufen erfinden. resultMode=weighted-grade nur bei belegten Teilnotengewichten (Summe 100), sonst none. Stufen frei definierbar (2–6 pro Kriterium); für Klasse 5–7 bei entsprechendem Auftrag E/TE/NNE. Für reine Ja/Nein- bzw. Vorhanden/Nicht-vorhanden-Kriterien (z. B. jede Faltbuchseite vorhanden) immer type=checkbox mit max=1 verwenden, keine numerischen Eingabefelder und keine levels; 1=ja, 0=nein, leer=noch nicht geprüft. Für Seiten-/Vollständigkeitskriterien zusätzlich trackPageWork=true setzen; Schulcockpit verwaltet unfertige Seiten, nicht erlaubte Nacharbeit und entschuldigte fehlende Nachweise separat. Keine individuellen Seitenstatus im Import vorgeben. Alternativ type=points mit max>0 für echte Punkteskalen oder type=text (Freitext). Keine levels bei points/text/checkbox; phrases.level="" für allgemeine Bausteine. Alle IDs eindeutig und stabil. Ausschließlich einen gültigen JSON-Block zwischen SCHULCOCKPIT_REPLACEMENT_IMPORT-Markern ausgeben, keine Beispielwerte übernehmen.\n\nAnonymer Zusatzauftrag:\n'+f.context+'\n\nStruktur:\n<SCHULCOCKPIT_REPLACEMENT_IMPORT>\n'+JSON.stringify(sample,null,2)+'\n</SCHULCOCKPIT_REPLACEMENT_IMPORT>'+competencyPrompt(f);
 }
 async function zip(f){
  if(!f.files.length&&!f.context.trim())throw Error('Bitte leeren Bewertungsbogen oder anonymen Arbeitsauftrag ergänzen.');
@@ -77,7 +77,7 @@ async function zip(f){
 }
 function competencyPrompt(f){
  const c=cls(f.a.classId),cat=c&&SC_ILE_V3355.inSemester(f.a.date)?SC_ILE_V3355.catalog(c.subject,v202Grade(c),state.settings.schoolYear):[];
- return '\nOptional: Satzmindestanzahl drei mit bestehendem type=points, max=1 und sentenceMinimum=3; keine zusätzlichen Satzanzahl-Kriterien. Für passende Kompetenzbereiche darf competencyLink mit id, text (exakt aus dem folgenden Katalog), presenceId (ID des vorhandenen Seitenkriteriums, optional), reachedMinPct=70 und partialMinPct=50 ergänzt werden. extraIds (optional) benennt ausgewählte bewertbare Kriterien anderer Bereiche für eine übergreifende Kompetenz. Keine erfundenen IDs. Nur tatsächliche Kompetenzbezüge verwenden, nicht jede Kompetenz erzwingen. Schwellen sind Vorschläge.\nILE-Katalog für diesen Kurs/Zeitraum: '+JSON.stringify(cat.map(c=>({id:c.id,text:c.text})))+'\n';
+ return '\nOptional: Satzmindestanzahl drei mit bestehendem type=points, max=1 und sentenceMinimum=3; keine zusätzlichen Satzanzahl-Kriterien. Für passende Kompetenzbereiche darf competencyLink mit id, text (exakt aus dem folgenden Katalog), presenceId (ID des vorhandenen Seitenkriteriums, optional), reachedMinPct=70 und partialMinPct=50 ergänzt werden. extraIds (optional) benennt ausgewählte bewertbare Kriterien anderer Bereiche für eine übergreifende Kompetenz. Optional: weights als Objekt mit Kriteriums-ID und positivem Faktor (Standard 1), bonusIds als Liste tatsächlicher Zusatzkriterien (nur positiver Beitrag, nicht im Pflicht-Nenner), bonusMaxPct als maximaler Zusatz in Prozentpunkten (Standard 10). Die Angaben gelten pro Kompetenz, auch für extraIds; mindestens ein Pflichtkriterium bleibt notwendig. requireExtraEvidence=true setzt bei übergreifenden Kompetenzen mindestens einen nicht entschuldigt fehlenden Nachweis aus extraIds voraus. Keine Gewichtung ohne fachliche Grundlage erfinden. Keine erfundenen IDs. Nur tatsächliche Kompetenzbezüge verwenden, nicht jede Kompetenz erzwingen. Schwellen sind Vorschläge.\nILE-Katalog für diesen Kurs/Zeitraum: '+JSON.stringify(cat.map(c=>({id:c.id,text:c.text})))+'\n';
 }
 function revisionPrompt(f){
  return 'Überarbeite das folgende bestehende Schulcockpit-Bewertungsraster nach meinem Änderungsauftrag. Keine individuellen Bewertungen oder Schülerdaten. Gib das vollständige Raster als gültiges JSON im selben Schema zurück. Alle unveränderten Kriterien-IDs, Wortlaute, Typen und Stufen beibehalten; shortLabel und Textbausteine dürfen angepasst werden. Bestehende Seiten-/Vollständigkeitskriterien unverändert erhalten (auch ID und Bereich), sie tragen die Nacharbeitsstatus. Bestehende Bereichs-IDs, Gewichte und Ergebnisart erhalten. Geänderte inhaltliche Kriterien dürfen mit derselben ID korrigiert werden, deren alte Ergebnisse werden archiviert und neu bewertet; entfallende Pflichtkriterien entfernen; neue Kriterien mit neuen eindeutigen IDs ergänzen. Keine neuen, nicht angekündigten Pflichtaufgaben erfinden. Qualität der tatsächlichen Aufgaben altersangemessen differenzieren. Nur JSON, keine Leistungsdaten. Bestehende competencyLink- und sentenceMinimum-Angaben beibehalten, sofern nicht ausdrücklich geändert.\n'+competencyPrompt(f)+'\nÄnderungsauftrag:\n'+f.context+'\n\nBestehendes Raster:\n'+JSON.stringify(f.rec.template,null,2);
@@ -86,8 +86,10 @@ function revisionPreview(f){
  try{
   const p=C.revisionPlan(f.rec,f.preview),old=C.criteria(f.rec.template),next=C.criteria(p.template);
   const items=(ids,arr)=>ids.map(id=>e(arr.find(c=>c.id===id)?.label||id)).join(' · ');
+  const changedLinks=p.template.sections.filter(g=>JSON.stringify(g.competencyLink)!==JSON.stringify(f.rec.template.sections.find(h=>h.id===g.id)?.competencyLink));
   return '<div class="rr-revision-preview"><h4>Änderungen an bestehender Bewertung</h4><p>'+p.kept.length+' unveränderte Kriterien · '+p.retainedEntries+' vorhandene Bewertungen/Bemerkungen bleiben erhalten. Alle Seiten- und Nacharbeitsstatus bleiben erhalten.</p>'+
    '<p><strong>Neu (offen):</strong> '+(items(p.added,next)||'–')+'<br><strong>Geändert (neu prüfen):</strong> '+(items(p.changed,next)||'–')+'<br><strong>Entfällt (archiviert):</strong> '+(items(p.removed,old)||'–')+'</p>'+
+   (changedLinks.length?'<p><strong>Kompetenzberechnung geändert:</strong> '+changedLinks.map(g=>e(g.title)).join(' · ')+'. Die ILE-Vorschläge werden aus den erhaltenen Einzelbewertungen neu berechnet. Bereits manuell eingetragene ILE-Bewertungen werden nicht überschrieben.</p>':'')+
    '<p>'+p.archivedEntries+' bisherige kriterienspezifische Einträge werden nur im lokalen Archiv aufbewahrt. '+(p.hasGrades?'Bereits eingetragene Teil-/Gesamtnoten bleiben bestehen und müssen fachlich geprüft werden. ':'')+'Eine vollständige bisherige Fassung wird automatisch privat gesichert.</p>'+
    button('Änderungen übernehmen & weiter korrigieren','data-rr-action="revise"','primary')+'</div>';
  }catch(err){return '<p class="rr-error">'+e(err.message)+'</p>';}
@@ -102,15 +104,21 @@ function setup(f){
  button('Import prüfen','data-rr-action="preview"')+
  (f.others.some(x=>x.rec.template)?'<label>Vorhandenes Raster wiederverwenden <select data-rr-reuse><option value="">Auswählen …</option>'+f.others.filter(x=>x.rec.template).map(x=>'<option value="'+e(x.id)+'">'+e(x.rec.template.title)+'</option>').join('')+'</select></label>':'')+
  (f.preview?'<div class="rr-preview"><strong>'+e(f.preview.title)+' · '+(f.preview.origin==='provided'?'Übernommene Vorlage':'Entwurf')+'</strong><p>'+C.criteria(f.preview).length+' Kriterien · '+(f.preview.resultMode==='weighted-grade'?'Gewichtete Teilnoten':'Keine automatische Gesamtnote')+'</p>'+
- f.preview.sections.map(g=>'<h4>'+e(g.title)+(g.weight===null?'':' · '+g.weight+' %')+'</h4>'+(g.competencyLink?'<p>ILE-Zuordnung: '+e(g.competencyLink.text)+' · '+(linkedCompetency(f,g)?'bestätigter Katalogtreffer':'für diesen Kurs/Zeitraum nicht gültig')+' · E ab '+g.competencyLink.reachedMinPct+' %, TE ab '+g.competencyLink.partialMinPct+' %</p>':'')+'<ol>'+g.criteria.map(c=>'<li>'+e(c.label)+' — '+e(c.levels?.map(x=>x.label).join(' / ')||(C.isCheck(c)?'Ankreuzen (Ja / Nein)':c.type==='points'?c.max+' Punkte':'Freitext'))+'</li>').join('')+'</ol>').join('')+
+ f.preview.sections.map(g=>'<h4>'+e(g.title)+(g.weight===null?'':' · '+g.weight+' %')+'</h4>'+(g.competencyLink?'<p>ILE-Zuordnung: '+e(g.competencyLink.text)+' · '+(linkedCompetency(f,g)?'bestätigter Katalogtreffer':'für diesen Kurs/Zeitraum nicht gültig')+' · E ab '+g.competencyLink.reachedMinPct+' %, TE ab '+g.competencyLink.partialMinPct+' %'+(g.competencyLink.weights?' · Kriterien mit höherem Gewicht: '+e(Object.entries(g.competencyLink.weights).map(([id,w])=>(C.criteria(f.preview).find(c=>c.id===id)?.shortLabel||id)+' ×'+w).join(', ')):'')+(g.competencyLink.bonusIds?' · Zusatz (max. +'+g.competencyLink.bonusMaxPct+' Prozentpunkte): '+e(g.competencyLink.bonusIds.map(id=>C.criteria(f.preview).find(c=>c.id===id)?.shortLabel||id).join(', ')):'')+(g.competencyLink.extraIds?' · Bereichsübergreifend: '+e(g.competencyLink.extraIds.map(id=>C.criteria(f.preview).find(c=>c.id===id)?.shortLabel||id).join(', ')):'')+'</p>':'')+'<ol>'+g.criteria.map(c=>'<li>'+e(c.label)+' — '+e(c.levels?.map(x=>x.label).join(' / ')||(C.isCheck(c)?'Ankreuzen (Ja / Nein)':c.type==='points'?c.max+' Punkte':'Freitext'))+'</li>').join('')+'</ol>').join('')+
  (used?revisionPreview(f):button('Raster bestätigen & korrigieren','data-rr-action="apply"','primary'))+'</div>':'')+
  (f.rec.template?button('Zur Korrektur','data-rr-action="correct"'):'')+'<details><summary>Private Sicherung wiederherstellen</summary><p>Nur für diese Prüfung; vorhandene Bewertungen werden nicht überschrieben.</p><label class="upload-button">Privates Raster-Backup auswählen<input data-rr-restore type="file" accept=".json"></label></details></section>';
 }
 function gradeSelect(f,g,b){const proposed=C.gradeSuggestions(f.rec.template,b).sections[g.id];return (proposed?'<small title="G = 1 · M = 3,5 · S = 6; Kriterien gleich gewichtet">Vorschlag: '+e(proposed)+'</small> ':'')+ '<select aria-label="Teilnote '+e(g.title)+'" data-rr-grade="'+e(g.id)+'"><option value="">–</option>'+['1','2','3','4','5','6'].map(n=>'<option '+(b.grades[g.id]===n?'selected':'')+'>'+n+'</option>').join('')+'</select>';}
-function row(f,c,b){
+function criterionWeightLabel(g,c){
+ const l=g.competencyLink;
+ return l?.bonusIds?.includes(c.id)?' · Zusatz':(l?.weights?.[c.id]??1)!==1?' · ×'+l.weights[c.id]:'';
+}
+function row(f,c,b,g){
  const v=b.values[c.id],selected=f.cid===c.id,mark=b.notes[c.id]?' · ✎':'';
+ const omitted=C.omittedByPage(g,c,b),tag=criterionWeightLabel(g,c);
  let controls='';
- if(c.sentenceMinimum){
+ if(omitted)controls='<small class="rr-omitted">'+(omitted==='excused'?'Nicht gewertet':'Seite nicht bearbeitet')+'</small>';
+ else if(c.sentenceMinimum){
   const count=C.sentenceCount(v),no=v!==undefined&&count!==3;
   controls='<button type="button" class="rr-rate '+(count===3?'on':'')+'" data-rr-check="'+e(c.id)+'" data-value="1" aria-pressed="'+(count===3)+'" title="Mindestens drei Sätze">Ja ✓</button><button type="button" class="rr-rate '+(no?'on':'')+'" data-rr-sentence-no="'+e(c.id)+'" aria-pressed="'+no+'" title="Weniger als drei Sätze">Nein</button>'+
    (no?[1,2].map(n=>'<button type="button" class="rr-rate '+(count===n?'on':'')+'" data-rr-check="'+e(c.id)+'" data-value="'+(n/3)+'" aria-pressed="'+(count===n)+'">'+n+(n===1?' Satz':' Sätze')+'</button>').join(''):'');
@@ -118,13 +126,13 @@ function row(f,c,b){
  else if(c.type==='scale')controls=c.levels.map((l,i)=>'<button type="button" class="rr-rate '+(v===l.id?'on':'')+'" data-rr-rate="'+e(c.id)+'" data-level="'+e(l.id)+'" data-index="'+i+'" title="'+e(l.label)+'" aria-label="'+e(c.label+': '+l.label)+'" aria-pressed="'+(v===l.id)+'">'+e(l.shortLabel)+'</button>').join('');
  else if(C.isCheck(c)&&!(c.type==='points'&&(f.partialPointId===c.id||typeof v==='number'&&v!==0&&v!==1))){
   const page=C.isPageCheck(c),ps=C.pageState(c,b),presence=c.type==='checkbox'||page||/vorhanden|vollständigkeit|enthalten|abgegeben/i.test(c.label);
-  controls=[{n:1,mark:'✓',label:page?'Vorhanden und fertig':presence?'Vorhanden / Ja':'1 Punkt',index:0},{n:0,mark:'✕',label:page?'Fehlt – nacharbeiten':presence?'Fehlt / Nein':'0 Punkte',index:2}].map(x=>'<button type="button" class="rr-rate '+(v===x.n&&!['unfinished','noMakeup'].includes(ps)?'on':'')+'" data-rr-check="'+e(c.id)+'" data-value="'+x.n+'" data-index="'+x.index+'" aria-pressed="'+(v===x.n&&!['unfinished','noMakeup'].includes(ps))+'" aria-label="'+e(c.label+': '+x.label)+'" title="'+e(x.label)+'">'+x.mark+'</button>').join('');
-  if(page)controls+=[{state:'unfinished',mark:'◐',label:'Vorhanden, aber noch nicht fertig – beenden',index:1},{state:'noMakeup',mark:'⊘',label:'Anwesend, aber nicht bearbeitet – keine Nacharbeit',index:2}].map(x=>'<button type="button" class="rr-rate rr-page-work '+(ps===x.state?'on':'')+'" data-rr-page-work="'+e(c.id)+'" data-state="'+x.state+'" data-index="'+x.index+'" aria-pressed="'+(ps===x.state)+'" aria-label="'+e(c.label+': '+x.label)+'" title="'+e(x.label)+'">'+x.mark+'</button>').join('');
+  controls=[{n:1,mark:'✓',label:page?'Vorhanden und fertig':presence?'Vorhanden / Ja':'1 Punkt',index:0},{n:0,mark:'✕',label:page?'Fehlt – nacharbeiten':presence?'Fehlt / Nein':'0 Punkte',index:2}].map(x=>'<button type="button" class="rr-rate '+(v===x.n&&!['unfinished','noMakeup','excused'].includes(ps)?'on':'')+'" data-rr-check="'+e(c.id)+'" data-value="'+x.n+'" data-index="'+x.index+'" aria-pressed="'+(v===x.n&&!['unfinished','noMakeup','excused'].includes(ps))+'" aria-label="'+e(c.label+': '+x.label)+'" title="'+e(x.label)+'">'+x.mark+'</button>').join('');
+  if(page)controls+=[{state:'unfinished',mark:'◐',label:'Vorhanden, aber noch nicht fertig – beenden',index:1},{state:'noMakeup',mark:'⊘',label:'Anwesend, aber nicht bearbeitet – keine Nacharbeit',index:2},...(g.competencyLink?.presenceId===c.id?[{state:'excused',mark:'–',label:'Entschuldigt / keine ausreichende Bearbeitungsmöglichkeit – nicht gewertet',index:3}]:[])].map(x=>'<button type="button" class="rr-rate rr-page-work '+(ps===x.state?'on':'')+'" data-rr-page-work="'+e(c.id)+'" data-state="'+x.state+'" data-index="'+x.index+'" aria-pressed="'+(ps===x.state)+'" aria-label="'+e(c.label+': '+x.label)+'" title="'+e(x.label)+'">'+x.mark+'</button>').join('');
   if(c.type==='points')controls+='<button type="button" class="rr-rate" data-rr-partial="'+e(c.id)+'" title="Teilpunkte eingeben" aria-label="'+e(c.label+': Teilpunkte eingeben')+'">…</button>';
  }
  else if(c.type==='points')controls='<input class="rr-points" type="number" min="0" max="'+c.max+'" step="any" value="'+(v??'')+'" data-rr-points="'+e(c.id)+'" aria-label="'+e(c.label)+'"> / '+c.max+(C.isCheck(c)?'<button type="button" class="rr-rate" data-rr-checkmode="'+e(c.id)+'" title="Zu Ankreuzfeldern wechseln">✓ / ✕</button>':'');
  else controls=button(v?'Text ✓':'Text','data-rr-select="'+e(c.id)+'"');
- return '<div class="rr-row '+(selected?'selected':'')+'"><button class="rr-label" type="button" data-rr-select="'+e(c.id)+'" title="'+e(c.label)+'">'+e(c.shortLabel+mark)+'</button><div class="rr-rates">'+controls+'</div></div>';
+ return '<div class="rr-row '+(selected?'selected':'')+'"><button class="rr-label" type="button" data-rr-select="'+e(c.id)+'" title="'+e(c.label)+'">'+e(c.shortLabel+tag+mark)+'</button><div class="rr-rates">'+controls+'</div></div>';
 }
 function linkedCompetency(f,g){
  const c=cls(f.a.classId),l=g.competencyLink;if(!c||!l||!SC_ILE_V3355.inSemester(f.a.date))return null;
@@ -132,12 +140,12 @@ function linkedCompetency(f,g){
 }
 function competencySummary(f,g,b){
  if(!g.competencyLink)return '';
- const linked=linkedCompetency(f,g),p=linked&&C.competencyProposal(f.rec.template,g,b);
- return '<div class="rr-competency" style="padding:4px 7px;border-top:1px solid #ccc;font-size:12px;line-height:1.35" data-rr-competency="'+e(g.id)+'"><strong>ILE-Vorschlag: '+e(linked?(p?p.status+' · '+Math.round(p.pct*10)/10+' %':'offen'):'Zuordnung prüfen')+'</strong><br><span title="'+e(g.competencyLink.text)+'">'+e(g.competencyLink.text)+'</span>'+(p?.reason?' · '+e(p.reason):'')+'</div>';
+ const linked=linkedCompetency(f,g),p=linked&&C.competencyProposal(f.rec.template,g,b),excused=C.sectionGate(g,b)==='excused';
+ return '<div class="rr-competency" style="padding:4px 7px;border-top:1px solid #ccc;font-size:12px;line-height:1.35" data-rr-competency="'+e(g.id)+'"><strong>ILE-Vorschlag: '+e(linked?(excused?'Nicht gewertet':p?p.status+' · '+Math.round(p.pct*10)/10+' %':'offen'):'Zuordnung prüfen')+'</strong><br><span title="'+e(g.competencyLink.text)+'">'+e(g.competencyLink.text)+'</span>'+(p?.reason?' · '+e(p.reason):'')+(g.competencyLink.extraIds?.length?' · '+g.competencyLink.extraIds.length+' Kriterien aus anderen Bereichen':'')+(g.competencyLink.bonusIds?.length?' · Zusatz bis +'+g.competencyLink.bonusMaxPct+' Prozentpunkte':'')+'</div>';
 }
 function group(f,chunk,b){
  const g=chunk.group;
- return '<section class="rr-group"><header><strong title="'+e(g.title)+'">'+e(g.title)+'</strong><small>'+(g.weight===null?'':g.weight+' %')+'</small></header>'+chunk.criteria.map(c=>row(f,c,b)).join('')+
+ return '<section class="rr-group"><header><strong title="'+e(g.title)+'">'+e(g.title)+'</strong><small>'+(g.weight===null?'':g.weight+' %')+'</small></header>'+chunk.criteria.map(c=>row(f,c,b,g)).join('')+
  (chunk.last?competencySummary(f,g,b)+'<div class="rr-group-end"><button type="button" class="rr-label" data-rr-section="'+e(g.id)+'">Weitere Bemerkungen'+(b.sectionNotes[g.id]?' · ✎':'')+'</button>'+(f.rec.template.resultMode==='weighted-grade'?'<label>Teilnote '+gradeSelect(f,g,b)+'</label>':'')+'</div>':'')+'</section>';
 }
 function library(f){return [...f.rec.library,...f.others.flatMap(x=>x.rec.library)];}
@@ -166,7 +174,7 @@ function deliveryPanel(f,b){
  '<small>'+e(p.enabled?(timing.complete?'Bonus −'+decimal(timing.bonus)+' · Abzug +'+decimal(timing.penalty)+(proposed.adjusted!==null&&proposed.adjusted!==undefined?' · Notenwert mit Fristregel: '+decimal(proposed.adjusted):''):'Noch nicht für alle Bereiche erfasst; kein Gesamtnotenvorschlag mit Fristregel.'):'Abgabedaten werden nur dokumentiert. Keine Notenänderung.')+'</small>'+config+'</section>';
 }
 const workLabels={missing:'Fehlt – nacharbeiten',unfinished:'Vorhanden – beenden',noMakeup:'Anwesend, nicht bearbeitet – keine Nacharbeit',open:'Noch nicht kontrolliert / bewertet'};
-function workLegend(t){return C.criteria(t).some(C.isPageCheck)?'<p class="rr-work-legend"><strong>Seiten:</strong> ✓ fertig · ✕ fehlt (nacharbeiten) · ◐ unfertig (beenden) · ⊘ anwesend, nicht gemacht (keine Nacharbeit)</p>':'';}
+function workLegend(t){return C.criteria(t).some(C.isPageCheck)?'<p class="rr-work-legend"><strong>Seiten:</strong> ✓ fertig · ✕ fehlt (nacharbeiten) · ◐ unfertig (beenden) · ⊘ anwesend, nicht gemacht (keine Nacharbeit; ILE: NNE)'+(t.sections.some(g=>g.competencyLink?.presenceId)?' · – entschuldigt / nicht gewertet':'')+'</p>':'';}
 function workOverview(f,printing=false){
  const t=f.rec.template,labels=C.reworkDisplayLabels(t);
  const list=f.roster.filter(s=>value(f,s.id).status==='present').map(s=>({s,rows:C.reworkRows(t,value(f,s.id)).filter(r=>['missing','unfinished','noMakeup'].includes(r.state))})).filter(x=>x.rows.length);
@@ -213,14 +221,15 @@ function refreshProgress(f){
  if(option)option.textContent=s.name+' · '+statusLabel(f,s);
 }
 function select(f,cid){f.cid=cid;f.showAll=false;paint(f);}
-function navigate(f,delta){const i=f.roster.findIndex(s=>s.id===f.sid),s=f.roster[i+delta];if(s){f.sid=s.id;f.showAll=false;paint(f);}else if(delta>0){f.mode='return';paint(f);}}
+function switchStudent(f,sid){if(f.sid!==sid){f.sid=sid;f.page=0;f.cid=C.criteria(f.rec.template)[0]?.id||'';f.partialPointId='';f.showAll=false;}paint(f);}
+function navigate(f,delta){const i=f.roster.findIndex(s=>s.id===f.sid),s=f.roster[i+delta];if(s)switchStudent(f,s.id);else if(delta>0){f.mode='return';paint(f);}}
 function noteValue(f,b){const c=criterion(f);return c?(c.type==='text'?b.values[c.id]||'':b.notes[c.id]||''):b.sectionNotes[f.cid]||'';}
 function changeNote(f,b,raw){
  const c=criterion(f),s=raw.slice(0,4000);
  if(c?.type==='text'){if(s.trim())b.values[c.id]=s;else delete b.values[c.id];}
  else if(c){b.notes[c.id]=s;}else{b.sectionNotes[f.cid]=s;}
 }
-function rate(f,cid,l){const c=C.criteria(f.rec.template).find(x=>x.id===cid);if(!c||!C.validValue(c,l))return;f.cid=cid;f.showAll=false;update(f,b=>{const marked=!!b.pageWork?.[cid];C.clearPageWork(b,cid);if(!marked&&b.values[cid]===l)delete b.values[cid];else b.values[cid]=l;});q('[data-rr-select="'+cid+'"]')?.focus();}
+function rate(f,cid,l){const g=f.rec.template.sections.find(g=>g.criteria.some(c=>c.id===cid)),c=g?.criteria.find(x=>x.id===cid);if(!c||!C.validValue(c,l)||C.omittedByPage(g,c,value(f,f.sid)))return;f.cid=cid;f.showAll=false;update(f,b=>{const marked=!!b.pageWork?.[cid];C.clearPageWork(b,cid);if(!marked&&b.values[cid]===l)delete b.values[cid];else b.values[cid]=l;});q('[data-rr-select="'+cid+'"]')?.focus();}
 function printSheet(win,title,body,extraCSS=''){
  if(!win)throw Error('Bitte Pop-ups für die Druckvorschau erlauben.');
  win.document.open();win.document.write('<!doctype html><html lang="de"><meta charset="utf-8"><title>'+e(title)+'</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:11pt Arial,sans-serif;color:#111;margin:0}h1{font-size:17pt;margin:0 0 6px}h2,h3{font-size:13pt;margin:8px 0 4px}p{margin:4px 0 8px}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #999;padding:5px 7px;text-align:left;vertical-align:top;overflow-wrap:anywhere}thead{display:table-header-group}thead th{background:#eee}tr{break-inside:avoid}small{font-size:9pt}.rr-work-line small{font-weight:bold;font-size:inherit}.rr-work-summary{font-weight:bold}.rr-work-overview h3{font-size:17pt;margin:0}button{margin:0 0 10px;padding:6px 12px}@media print{button{display:none}}'+extraCSS+'</style><button onclick="window.print()">Drucken / PDF speichern</button>'+body+'</html>');win.document.close();win.focus();
@@ -241,7 +250,8 @@ function checklistHtml(f){
 // V3376: print-only layout, matching the pastel classwork reports (V233).
 // Do not recompute or replace saved grades; use the existing competency proposal.
 // V3377: compact native A4 PDF, sharing classwork PDF primitives.
-function pdfRating(c,b){
+function pdfRating(c,b,g){
+ const omitted=C.omittedByPage(g,c,b);if(omitted)return [omitted==='excused'?'Nicht gewertet':'Seite fehlt',''];
  const v=b.values[c.id];
  if(c.sentenceMinimum){const n=C.sentenceCount(v);return [n===3?'Ja · 3+ Sätze':n?'Nein · '+n+(n===1?' Satz':' Sätze'):v===0?'Nein · Anzahl offen':'Offen',n===3?'E':n?'TE':''];}
  if(C.isPageCheck(c)){
@@ -250,6 +260,7 @@ function pdfRating(c,b){
   if(s==='missing')return ['Fehlt – nacharbeiten','NNE'];
   if(s==='unfinished')return ['Vorhanden – beenden','TE'];
   if(s==='noMakeup')return ['Nicht bearbeitet – keine Nacharbeit','NNE'];
+  if(s==='excused')return ['Entschuldigt / nicht gewertet',''];
  }
  if(c.type==='scale'){
   const l=c.levels.find(l=>l.id===v),k=String(l?.shortLabel||'').trim().toUpperCase();
@@ -273,14 +284,14 @@ function replacementPdfPages(f,s,mono=false){
    const lines=wrap(heading,W-16,sz+1,'F2');
    block('group',lines,lines.length*(sz+1)*1.24+8,{heading});
    if(g.competencyLink){
-    const l=linkedCompetency(f,g),r=l&&C.competencyProposal(t,g,b),rating=!l?'Zuordnung prüfen':r?r.status+' · '+v233Number(r.pct)+' %':'Offen';
+    const l=linkedCompetency(f,g),r=l&&C.competencyProposal(t,g,b),rating=!l?'Zuordnung prüfen':C.sectionGate(g,b)==='excused'?'Nicht gewertet':r?r.status+' · '+v233Number(r.pct)+' %':'Offen';
     const cl=wrap(g.competencyLink.text+(r?.reason?' · '+r.reason:''),W-112,sz);
     const rl=wrap(rating,90,sz,'F2');
     block('competency',[cl,rl],Math.max(cl.length,rl.length)*lh+2*pad,{tone:r?.status||'',heading});
    }
    for(const c of g.criteria){
-    const v=b.values[c.id],note=[c.type==='text'?v||'':'',b.notes[c.id]||''].filter(Boolean).join('\n'),rating=pdfRating(c,b);
-    const label=g.competencyLink?.presenceId===c.id?'Seite vorhanden und fertig':c.shortLabel||c.label;
+    const v=b.values[c.id],note=C.omittedByPage(g,c,b)?'':[c.type==='text'?v||'':'',b.notes[c.id]||''].filter(Boolean).join('\n'),rating=pdfRating(c,b,g);
+    const label=g.competencyLink?.presenceId===c.id?'Seite vorhanden und fertig':(c.shortLabel||c.label)+criterionWeightLabel(g,c);
     const lines=[wrap(label,cols[0]-12,sz),wrap(rating[0],cols[1]-12,sz,'F2'),wrap(note,cols[2]-12,sz)];
     const n=Math.max(...lines.map(l=>l.length));
     for(let i=0;i<n;i+=32){
@@ -426,7 +437,7 @@ function bind(f){
   if(b.hasAttribute('data-rr-rate'))return rate(f,b.dataset.rrRate,b.dataset.level);
   if(b.hasAttribute('data-rr-select'))return select(f,b.dataset.rrSelect);
   if(b.hasAttribute('data-rr-section'))return select(f,b.dataset.rrSection);
-  if(b.hasAttribute('data-rr-jump'))return void guard(async()=>{if(await flush(f)){f.sid=b.dataset.rrJump;f.mode='correct';paint(f);}});
+  if(b.hasAttribute('data-rr-jump'))return void guard(async()=>{if(await flush(f)){f.mode='correct';switchStudent(f,b.dataset.rrJump);}});
   if(b.hasAttribute('data-rr-print'))return void guard(async()=>{const mono=q('[data-rr-pdf-mode]')?.value==='mono';if(await flush(f)&&current()===f){const s=f.roster.find(x=>x.id===b.dataset.rrPrint);if(s&&studentProgress(f,s).complete)exportReplacementPdf(f,[s],mono);}});
   if(b.hasAttribute('data-rr-phrase')){
    const c=criterion(f),v=value(f,f.sid),all=c?C.suggestions(c,v.values[c.id],library(f)):library(f).filter(x=>!x.tag);
@@ -449,7 +460,7 @@ function bind(f){
   if(t.matches('[data-rr-jsonfile]')&&t.files?.length)void guard(async()=>{f.draft=await t.files[0].text();f.preview=C.parse(f.draft);paint(f);});
   if(t.matches('[data-rr-restore]'))void guard(async()=>{if(!t.files?.length)return;if(f.rec.template||Object.keys(f.rec.students).length||f.rec.library.length)throw Error('Wiederherstellung nur in einen leeren Rasterdatensatz möglich.');const payload=JSON.parse(await t.files[0].text());if(payload.schema!=='schulcockpit.private-replacement.backup.v1'||payload.assessmentId!==f.id||payload.classId!==f.a.classId)throw Error('Dieses Backup gehört nicht zu dieser Prüfung und diesem Kurs.');const restored=C.validateRecord(payload.data);if(!confirm('Private Rasterbewertung aus der Sicherung übernehmen?'))return;restored.rev=f.rec.rev;f.rec=restored;f.cid=restored.template?C.criteria(restored.template)[0].id:'';await dirty(f);if(f.saved===f.edit)f.mode=restored.template?'correct':'setup';paint(f);});
   if(t.matches('[data-rr-reuse]')){const x=f.others.find(x=>x.id===t.value);if(x){f.preview=C.clone(x.rec.template);f.draft=JSON.stringify(f.preview,null,2);paint(f);}}
-  if(t.matches('[data-rr-student]'))void guard(async()=>{const sid=t.value;if(await flush(f)){f.sid=sid;paint(f);}});
+  if(t.matches('[data-rr-student]'))void guard(async()=>{const sid=t.value;if(await flush(f))switchStudent(f,sid);});
   if(t.matches('[data-rr-delivery-status]')){
    const gid=t.dataset.rrDeliveryStatus;if(!f.rec.template.sections.some(g=>g.id===gid))return;
    update(f,b=>{b.delivery||={};if(!t.value)delete b.delivery[gid];else b.delivery[gid]=C.deliveryEntry({status:t.value,days:b.delivery[gid]?.days||1});});
@@ -490,3 +501,4 @@ window.addEventListener('resize',()=>{const f=current();if(f?.mode==='correct'&&
 window.addEventListener('beforeunload',ev=>{if(flow&&(flow.revising||flow.saved<flow.edit)){ev.preventDefault();ev.returnValue='';}});
 render();
 })();
+
