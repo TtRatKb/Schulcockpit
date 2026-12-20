@@ -9,7 +9,7 @@ const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d);
 const yearOk=y=>/^\d{4}\/\d{2}$/.test(y);
 function manual(rec,year,cid,sid){return rec?.[key]?.[year]?.[cid]?.[sid]||[];}
 function validate(rec){
- validateWorksheets(rec);
+ validateWorksheets(rec);validateFinals(rec);
  const root=rec?.[key];if(root===undefined)return true;
  if(!root||typeof root!=='object'||Array.isArray(root))throw Error('Ungültige private Kompetenzhistorie.');
  for(const [year,comps] of Object.entries(root)){
@@ -38,6 +38,37 @@ function rate(rec,{year,competencyId,studentId,status,date,recheck=false,id,now}
  else if(last.status!==status||last.date!==date){
   last.revisions=[...(last.revisions||[]),{status:last.status,date:last.date,changedAt:now}];last.status=status;last.date=date;last.updatedAt=now;
  }
+ validate(rec);return rec;
+}
+// The final LEB decision is a separate private, explicit field, never an exam/recheck result.
+const finalKey='finalAssessmentsV3379';
+function finalAssessment(rec,year,cid,sid){return rec?.[finalKey]?.[year]?.[cid]?.[sid]||null;}
+function validateFinals(rec){
+ const root=rec?.[finalKey];if(root===undefined)return true;
+ if(!plain(root))throw Error('Ungültige LEB-Endbewertungen.');
+ for(const [year,comps] of Object.entries(root)){
+  if(!yearOk(year)||!plain(comps))throw Error('Ungültiges LEB-Bewertungsjahr.');
+  for(const [cid,students] of Object.entries(comps)){
+   if(!safeId(cid)||!plain(students))throw Error('Ungültige LEB-Kompetenz.');
+   for(const [sid,x] of Object.entries(students)){
+    if(!safeId(sid)||!plain(x)||!allowed(cid,x.status,year)||!validDate(x.date)||typeof x.updatedAt!=='string'||!Array.isArray(x.revisions)||x.revisions.some(r=>!plain(r)||!allowed(cid,r.status,year)||!validDate(r.date)))throw Error('Ungültige LEB-Endbewertung.');
+   }
+  }
+ }
+ return true;
+}
+function setFinal(rec,{year,competencyId,studentId,status,date,now}){
+ if(!rec?.activated||!yearOk(year)||!safeId(competencyId)||!safeId(studentId)||!allowed(competencyId,status,year)||!validDate(date)||typeof now!=='string'||!now)throw Error('LEB-Endbewertung ungültig oder nicht freigegeben.');
+ const root=rec[finalKey]||={},ys=root[year]||={},cs=ys[competencyId]||={},old=cs[studentId];
+ if(old?.status===status&&old.date===date)return rec;
+ const revisions=old?[...(old.revisions||[]),{status:old.status,date:old.date,changedAt:now}]:[];
+ cs[studentId]={status,date,updatedAt:now,revisions};validateFinals(rec);return rec;
+}
+function editRecheck(rec,{year,competencyId,studentId,status,date,id,now}){
+ if(!rec?.activated||!yearOk(year)||!safeId(competencyId)||!safeId(studentId)||!allowed(competencyId,status,year)||!validDate(date)||!id||!now)throw Error('Nachprüfung ungültig.');
+ const row=manual(rec,year,competencyId,studentId).find(x=>x.id===id&&x.kind==='recheck');
+ if(!row)throw Error('Nachprüfung nicht mehr verfügbar.');
+ if(row.status!==status||row.date!==date){row.revisions=[...(row.revisions||[]),{status:row.status,date:row.date,changedAt:now}];row.status=status;row.date=date;row.updatedAt=now;}
  validate(rec);return rec;
 }
 function coverage(catalog,sequences,lessons,evidence){
@@ -142,6 +173,9 @@ function evidenceRows(rec,evidence,sid,cid,live,exams=[]){
 }
 
 const worksheetKey='worksheetEvidenceV3361';
+const evidenceKinds={worksheet:'Arbeitsblatt',classtime:'Classtime-Test',portfolio:'(Digitale) Mappe',observation:'Unterrichtsbeobachtung',other:'Sonstiger Kompetenznachweis'};
+function evidenceKind(w){return w.kind||'worksheet';}
+function evidenceLabel(w){return evidenceKinds[evidenceKind(w)]||evidenceKinds.worksheet;}
 const safeId=v=>typeof v==='string'&&v.length>0&&v.length<=250&&!['__proto__','prototype','constructor'].includes(v);
 const clean=(v,n)=>{if(typeof v!=='string'||!v.trim()||v.length>n)throw Error('Titel oder Aufgabenbezeichnung fehlt bzw. ist zu lang.');return v.trim();};
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -155,14 +189,19 @@ function worksheetDefinition(input,catalog,year,mode){
  if(!plain(input)||!['house','ile'].includes(mode)||!worksheetDate(input.date,year)||mode==='ile'&&!ILE?.inSemester(input.date))throw Error('Datum liegt nicht im gewählten Bewertungszeitraum.');
  const title=clean(input.title,200),hi=input.reachedMinPct,lo=input.partialMinPct;
  if(!points(hi)||!points(lo)||hi>100||lo>hi||hi===lo)throw Error('Bitte gültige Schwellen für E und TE eingeben (E > TE).');
- if(!Array.isArray(input.items)||!input.items.length||input.items.length>30)throw Error('Bitte 1–30 Aufgaben/Kriterien anlegen.');
+ const kind=input.kind??'worksheet';
+ if(!Object.hasOwn(evidenceKinds,kind))throw Error('Unbekannte Nachweisart.');
+ const limit=kind==='classtime'?100:30;
+ if(!Array.isArray(input.items)||!input.items.length||input.items.length>limit)throw Error('Bitte 1–'+limit+' Aufgaben/Kriterien anlegen.');
  const known=new Set(catalog.map(c=>c.id)),items=input.items.map((it,i)=>{
   if(!plain(it)||!safeId(it.competencyId)||!known.has(it.competencyId))throw Error('Aufgabe '+(i+1)+': Kompetenz nicht im ausgewählten Katalog.');
   if(!['points','status'].includes(it.mode))throw Error('Aufgabe '+(i+1)+': Bewertungsart fehlt.');
   if(it.mode==='points'&&(!points(it.max)||it.max<=0))throw Error('Aufgabe '+(i+1)+': positive Maximalpunktzahl erforderlich.');
   return {id:'A'+(i+1),title:clean(it.title,200),competencyId:it.competencyId,mode:it.mode,max:it.mode==='points'?it.max:null,coverageScope:it.coverageScope==='full'?'full':'partial'};
  });
- return {title,date:input.date,schoolYear:year,catalogMode:mode,reachedMinPct:hi,partialMinPct:lo,items};
+ const sourceRef=input.sourceRef;
+ if(sourceRef!==undefined&&(kind!=='classtime'||!safeId(sourceRef)))throw Error('Ungültiger Classtime-Quellbezug.');
+ return {title,date:input.date,schoolYear:year,catalogMode:mode,reachedMinPct:hi,partialMinPct:lo,items,...(input.kind!==undefined?{kind}:{}),...(sourceRef?{sourceRef}:{})};
 }
 function worksheetResult(w,it,value){
  if(value===null||value===undefined||value==='')return null;
@@ -215,25 +254,82 @@ function saveWorksheetResults(rec,id,changes,roster){
 }
 function worksheetRows(rec,year,mode,sid,cid){
  const out=[];
- for(const w of worksheets(rec,year,mode))for(const it of w.items){
-  if(it.competencyId!==cid)continue;
-  const value=w.results[sid]?.[it.id],r=worksheetResult(w,it,value);
-  if(!r)continue;
-  out.push({...r,date:w.date,title:w.title,task:it.title,scope:it.coverageScope==='full'?'gesamte Kompetenz':'Teilfähigkeit',value,max:it.max,worksheetId:w.id});
+ for(const w of worksheets(rec,year,mode)){
+  const items=w.items.filter(it=>it.competencyId===cid);
+  if(evidenceKind(w)==='classtime'&&items.length&&items.every(it=>it.mode==='points')){
+   const values=items.map(it=>w.results[sid]?.[it.id]);
+   if(values.every(v=>v===undefined||v===null||v===''))continue;
+   const scored=values.filter(v=>typeof v==='number'),max=items.reduce((a,it)=>a+it.max,0),value=scored.reduce((a,v)=>a+v,0);
+   const common={date:w.date,title:w.title,kind:evidenceKind(w),task:items.length+' Frage(n) · '+scored.length+'/'+items.length+' bewertet',scope:items.some(it=>it.coverageScope==='full')?'gesamte Kompetenz':'Teilfähigkeit',worksheetId:w.id};
+   if(scored.length===items.length){const pct=value/max*100;out.push({...common,status:pct+1e-9>=w.reachedMinPct?'E':pct+1e-9>=w.partialMinPct?'TE':'NNE',pct,value:Math.round(value*100)/100,max:Math.round(max*100)/100});}
+   else out.push({...common,status:values.every(v=>v==='absent')?'absent':values.every(v=>v==='not_assessable')?'not_assessable':'open'});
+   continue;
+  }
+  for(const it of items){
+   const value=w.results[sid]?.[it.id],r=worksheetResult(w,it,value);
+   if(!r)continue;
+   out.push({...r,date:w.date,title:w.title,kind:evidenceKind(w),task:it.title,scope:it.coverageScope==='full'?'gesamte Kompetenz':'Teilfähigkeit',value,max:it.max,worksheetId:w.id});
+  }
  }
  return out;
+}
+// Known S-SESSION format only. File content and names stay transient; private record
+// contains question mapping and validated points keyed to existing local roster IDs.
+const normalizedName=x=>String(x??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('de-DE');
+function classtimePreview(parsed,detection,columns,roster,strictScore){
+ if(detection?.sourceV210!=='S-SESSION'||!parsed?.sheets?.[detection.sheetIndex]||!Array.isArray(detection.studentRows)||!detection.studentRows.length)throw Error('Das bekannte Classtime-S-SESSION-Format wurde nicht erkannt. Keine Ergebnisse übernommen.');
+ const sourceRef=parsed.sheets[detection.sheetIndex].name;
+ if(!safeId(sourceRef))throw Error('Unbekannte Session-ID.');
+ const questions=columns.filter(c=>/^Q\d+$/i.test(c.label)&&points(c.max)&&c.max>0);
+ if(!questions.length||questions.length>100||new Set(questions.map(c=>c.label)).size!==questions.length||new Set(questions.map(c=>c.index)).size!==questions.length)throw Error('Keine eindeutigen 1–100 bewertbaren Q-Spalten gefunden.');
+ const names=new Map(),locals=new Map();
+ for(const row of detection.studentRows){const n=normalizedName(row.name);names.set(n,(names.get(n)||0)+1);}
+ for(const s of roster){const n=normalizedName(s.name);locals.set(n,[...(locals.get(n)||[]),s.id]);}
+ const rows=detection.studentRows.map((r,i)=>{
+  const n=normalizedName(r.name),matches=locals.get(n)||[];
+  const cells=questions.map(c=>{const v=strictScore(r.row?.[c.index]);return points(v)&&v<=c.max?v:null;});
+  return {id:String(i),name:String(r.name),cells,proposedId:names.get(n)===1&&matches.length===1?matches[0]:''};
+ });
+ return {sourceRef,questions:questions.map(c=>({id:c.label,title:(String(c.label)+' · '+String(c.description||c.taskText||'')).slice(0,200),max:c.max})),rows,skippedColumns:columns.length-questions.length};
+}
+function classtimeDraft(preview,input,questionMap,studentMap,catalog,year,mode,roster){
+ const selected=preview.questions.map((q,i)=>({q,i,target:questionMap[q.id]})).filter(x=>x.target);
+ if(!selected.length)throw Error('Mindestens eine Excel-Frage einer Kompetenz zuordnen.');
+ const def=worksheetDefinition({...input,kind:'classtime',sourceRef:preview.sourceRef,items:selected.map(({q,target})=>({title:q.title,competencyId:target,mode:'points',max:q.max,coverageScope:'partial'}))},catalog,year,mode);
+ const known=new Set(roster.map(s=>s.id)),seen=new Set(),results={};let open=0,imported=0,ignored=0;
+ for(const row of preview.rows){
+  const sid=studentMap[row.id];if(sid==='ignore'){ignored++;continue;}
+  if(!safeId(sid)||!known.has(sid)||seen.has(sid))throw Error('Bitte jede Excel-Zeile einem Kind eindeutig zuordnen oder bewusst überspringen.');
+  seen.add(sid);
+  for(const [j,{i}] of selected.entries()){
+   const value=row.cells[i];if(value===null){open++;continue;}
+   if(!worksheetResult(def,def.items[j],value))throw Error('Ungültiger Excel-Punktwert.');
+   (results[sid]||={})[def.items[j].id]=value;imported++;
+  }
+ }
+ if(!seen.size)throw Error('Keine Teilnehmer zugeordnet.');
+ return {def,results,imported,open,ignored};
+}
+function addClasstime(rec,draft,id,roster){
+ if(!rec?.activated||!safeId(id)||draft?.def?.kind!=='classtime'||!safeId(draft.def.sourceRef))throw Error('Private Classtime-Bewertung nicht freigegeben oder ungültig.');
+ const w={...draft.def,id,results:draft.results},list=rec[worksheetKey]||[];
+ if(list.some(x=>x.id===id||x.sourceRef===w.sourceRef&&x.schoolYear===w.schoolYear&&x.catalogMode===w.catalogMode))throw Error('Diese Classtime-Session ist im gewählten Katalog bereits angelegt. Bestehende Ergebnisse bleiben erhalten.');
+ const known=new Set(roster.map(s=>s.id));
+ if(Object.keys(w.results).some(sid=>!known.has(sid)))throw Error('Teilnehmerzuordnung ist nicht mehr aktuell.');
+ const checked={...rec,[worksheetKey]:[...list,w]};validateWorksheets(checked);rec[worksheetKey]=checked[worksheetKey];return rec;
 }
 function worksheetImport(raw,catalog,year,mode){
  const m=String(raw||'').match(/<SCHULCOCKPIT_WORKSHEET_EVIDENCE>\s*([\s\S]*?)\s*<\/SCHULCOCKPIT_WORKSHEET_EVIDENCE>/i);
  if(!m)throw Error('Datenblock SCHULCOCKPIT_WORKSHEET_EVIDENCE fehlt.');
  let x;try{x=JSON.parse(m[1]);}catch{throw Error('Ungültiges JSON im Datenblock.');}
  if(x.schema!=='schulcockpit.worksheet-evidence.v1')throw Error('Falsches Nachweisformat.');
- return worksheetDefinition(x,catalog,year,mode);
+ const {sourceRef,...data}=x;return worksheetDefinition(data,catalog,year,mode);
 }
 function worksheetPrompt(catalog,year,mode,date){
  return 'Erstelle aus dem Arbeitsblatt bzw. meiner Beschreibung einen einzelnen Kompetenznachweis für Schulcockpit. Warte auf das Material. Keine Schülernamen, Schülerdaten, Bewertungen oder erfundenen Ergebnisse. Ordne jede beurteilbare Aufgabe einer passenden vorhandenen Kompetenz-ID zu; mehrere Aufgaben dürfen dieselbe Kompetenz belegen. Nur tatsächlich geprüfte Kompetenzen, standardmäßig Teilfähigkeit. Wenn Punkte auf dem Blatt stehen, übernimm sie; sonst schlage nachvollziehbare Maximalpunkte vor oder nutze mode status für direkte E/TE/NNE-Bewertung. Frag bei wesentlichen Unklarheiten nach. Schwellen sind Vorschläge, ich bestätige sie im Schulcockpit.\nBewertungszeitraum: '+year+' · '+mode+' · Datum '+date+' (bei anderem Datum ausdrücklich anpassen).\nAntworte mit genau einem Datenblock <SCHULCOCKPIT_WORKSHEET_EVIDENCE> und </SCHULCOCKPIT_WORKSHEET_EVIDENCE>, gültiges JSON, diese Struktur: '+JSON.stringify({schema:'schulcockpit.worksheet-evidence.v1',title:'Arbeitsblatt – Titel',date,reachedMinPct:70,partialMinPct:50,items:[{title:'Aufgabe 1',competencyId:'ID aus Katalog',mode:'points',max:5,coverageScope:'partial'},{title:'Beobachtung',competencyId:'ID aus Katalog',mode:'status',max:null,coverageScope:'partial'}]},null,2)+'\nVerbindlicher Katalog:\n'+JSON.stringify(catalog.map(c=>({id:c.id,text:c.text})),null,2);
 }
 
-return {statuses,key,manual,validate,rate,coverage,examAnalysis,examRows,evidenceRows,mappingRows,setMapping,targetFor,mappingFor,fingerprint,worksheetKey,worksheetDefinition,worksheetResult,validateWorksheets,worksheets,addWorksheet,saveWorksheetResults,worksheetRows,worksheetImport,worksheetPrompt};
+return {statuses,key,manual,validate,rate,finalKey,finalAssessment,setFinal,editRecheck,coverage,examAnalysis,examRows,evidenceRows,mappingRows,setMapping,targetFor,mappingFor,fingerprint,worksheetKey,evidenceKinds,evidenceKind,evidenceLabel,classtimePreview,classtimeDraft,addClasstime,worksheetDefinition,worksheetResult,validateWorksheets,worksheets,addWorksheet,saveWorksheetResults,worksheetRows,worksheetImport,worksheetPrompt};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_LEB_ROSTER_V3353;
+

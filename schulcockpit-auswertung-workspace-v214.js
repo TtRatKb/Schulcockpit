@@ -28,13 +28,17 @@ function v214AssessmentList(){
       +'<button class="secondary" data-v188-assessment-edit="'+esc(a.id)+'">Termin bearbeiten</button></div></article>';
   };
   const legacy=v214LegacyExamDates();
+  // Keep the original assessment records and action buttons, split only the list.
+  const category=a=>/klausur/i.test(a.type||'')?'exam':/klassenarbeit|lernerfolgskontrolle/i.test(a.type||'')||!a.type?'classwork':'other';
+  const by=k=>items.filter(a=>category(a)===k);
+  const group=(k,title,expanded=false,extra='')=>'<details class="v3379-eval-group" '+(expanded?'open':'')+'><summary><strong>'+esc(title)+'</strong><span>'+by(k).length+(k==='other'?' Termine':'')+'</span></summary>'+extra+(by(k).length?by(k).map(row).join(''):'<p class="muted">Keine entsprechenden Termine.</p>')+'</details>';
+  const courses=(state.classes||[]).filter(c=>c.subject&&!/^ga$/i.test(c.subject));
+  const evidence='<div class="v3379-evidence-entry"><div><strong>Eigenständige Kompetenznachweise</strong><p>Arbeitsblätter, Classtime-Checks, (digitale) Mappen oder Beobachtungen mit Kompetenzen verknüpfen und bewerten.</p></div><label>Fachkurs<select data-v3379-evidence-course><option value="">Bitte auswählen …</option>'+courses.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.subject+' '+c.name)+'</option>').join('')+'</select></label><button class="primary" data-v3379-evidence-open>Nachweise öffnen</button></div>';
   return '<div class="v214-index"><section class="panel"><div class="section-head"><div>'
-    +'<span class="eyebrow">KLASSENARBEITEN · KLAUSUREN · TESTS</span>'
     +'<h2>Auswertung & Rückgabe</h2>'
-    +'<p>Die Termine und Prüfungsdateien stammen aus denselben Einträgen wie in der Reihenplanung. '
-    +'Keine zweite Liste und keine doppelte Datenpflege.</p></div>'
-    +'<button class="primary" data-v188-assessment-new>+ Leistungsnachweis</button></div>'
-    +(items.length?items.map(row).join(''):'<p class="muted">Noch keine Klassenarbeit eingetragen.</p>')+'</section>'
+    +'<p>Prüfungen und eigenständige Kompetenznachweise getrennt, auf derselben lokalen Klassenliste.</p></div>'
+    +'<button class="primary" data-v188-assessment-new>+ Prüfung / Ersatzleistung</button></div>'
+    +group('classwork','Klassenarbeiten',true)+group('exam','Klausuren')+group('other','Leistungsnachweise',true,evidence)+'</section>'
     +(legacy.length?'<section class="panel"><h3>Ältere Termine aus Reihenplanungen</h3>'
     +'<p>Diese Datumsfelder stammen aus älteren Reihenplänen ohne eigenständigen Prüfungsdatensatz. '
     +'Sie bleiben erhalten; du kannst sie mit einem Klick bewusst in die zentrale Prüfungsübersicht übernehmen.</p>'
@@ -396,6 +400,11 @@ wire=function(){
   v214OldWire();
   document.querySelectorAll('[data-v214-open]').forEach(b=>b.onclick=()=>v200OpenEval(b.dataset.v214Open)
     .catch(e=>alert(e.message||e)));
+  document.querySelector('[data-v3379-evidence-open]')?.addEventListener('click',()=>{
+    const cid=document.querySelector('[data-v3379-evidence-course]')?.value;
+    if(!cid)return alert('Bitte einen Fachkurs auswählen.');
+    window.SchulcockpitLebRosterV3353?.openEvidence(cid);
+  });
   document.querySelectorAll('[data-v214-legacy]').forEach(b=>b.onclick=()=>v214AdoptLegacy(b.dataset.v214Legacy)
     .catch(e=>alert(e.message||e)));
   document.querySelectorAll('[data-v214-file-role]').forEach(el=>el.onchange=()=>v214SetRole(el.dataset.v214FileRole,el.value)

@@ -98,3 +98,42 @@ console.log('V0.33.55 ILE catalogue scope, private statuses, separate mapping an
  assert(prompt.includes(ileId));assert(prompt.includes('SCHULCOCKPIT_WORKSHEET_EVIDENCE'));assert(!prompt.includes('"p1"')&&!prompt.includes('"results"'));
  console.log('V3361 independent worksheet evidence, validated import, raw points, zero/open, absence, private record and manual grade preservation OK');
 }
+
+
+/* V3379: final decision, rechecks, and independent Classtime/portfolio proof. */
+{
+ const privateRec=L.blank('c');privateRec.activated=true;
+ const base={year:'2026/27',competencyId:'k',studentId:'s',date:'2026-12-08',now:'now'};
+ C.rate(privateRec,{...base,status:'TE',id:'legacy'});
+ C.setFinal(privateRec,{...base,status:'E'});
+ C.rate(privateRec,{...base,status:'NNE',recheck:true,id:'check'});
+ assert.equal(C.finalAssessment(privateRec,'2026/27','k','s').status,'E');
+ C.editRecheck(privateRec,{...base,status:'TE',id:'check'});
+ C.setFinal(privateRec,{...base,status:'NNE'});
+ assert.deepEqual(C.manual(privateRec,'2026/27','k','s').map(x=>x.status),['TE','TE']);
+ assert.equal(C.finalAssessment(privateRec,'2026/27','k','s').revisions[0].status,'E');
+ assert.equal(C.finalAssessment(privateRec,'2026/27','k','s2'),null);
+ const students=[{id:'s',name:'Test A'},{id:'s2',name:'Test B'},{id:'s3',name:'Test C'},{id:'s4',name:'Test C'}];
+ const parsed={sheets:[{name:'S-SYNTH'}]},detection={sourceV210:'S-SESSION',sheetIndex:0,studentRows:[{name:'Test A',row:['Test A',0,2,0]},{name:'Test B',row:['Test B',1,'',0]},{name:'Test C',row:['Test C','ungültig',2,0]}]};
+ const cols=[{label:'Q1',index:1,max:1},{label:'Q2',index:2,max:2},{label:'Q3',index:3,max:0}];
+ const preview=C.classtimePreview(parsed,detection,cols,students,x=>typeof x==='number'?x:null);
+ assert.deepEqual(preview.rows.map(r=>r.proposedId),['s','s2','']);
+ assert.equal(preview.skippedColumns,1);
+ assert.throws(()=>C.classtimePreview(parsed,{},cols,students,Number));
+ const opts={title:'Check',date:'2026-12-08',reachedMinPct:70,partialMinPct:50};
+ assert.throws(()=>C.classtimeDraft(preview,opts,{Q1:'k'},{0:'s',1:'s',2:'ignore'},catalog,'2026/27','house',students));
+ const draft=C.classtimeDraft(preview,opts,{Q1:'k',Q2:'k'},{0:'s',1:'s2',2:'ignore'},catalog,'2026/27','house',students);
+ assert.deepEqual([draft.imported,draft.open,draft.ignored],[3,1,1]);
+ C.addClasstime(privateRec,draft,'ct',students);
+ assert.throws(()=>C.addClasstime(privateRec,draft,'duplicate',students),/bereits angelegt/);
+ const [complete]=C.worksheetRows(privateRec,'2026/27','house','s','k');
+ assert.deepEqual([complete.status,complete.value,complete.max],['TE',2,3]);
+ assert.equal(C.worksheetRows(privateRec,'2026/27','house','s2','k')[0].status,'open');
+ assert.equal(C.worksheetRows(privateRec,'2026/27','ile','s','k').length,0);
+ const mapDef=C.worksheetDefinition({...opts,title:'Digitale Mappe',kind:'portfolio',items:[{title:'Struktur',mode:'status',competencyId:'k'}]},catalog,'2026/27','house');
+ C.addWorksheet(privateRec,mapDef,'map',students);
+ C.saveWorksheetResults(privateRec,'map',[{studentId:'s',itemId:'A1',before:null,value:'E'}],students);
+ assert.equal(C.worksheetRows(privateRec,'2026/27','house','s','k')[1].kind,'portfolio');
+ assert(!JSON.stringify(privateRec).includes('Test A'));assert(C.validate(JSON.parse(JSON.stringify(privateRec))));L.validate(privateRec,[],[]);
+ console.log('V3379 separated final/rechecks, Classtime mapping and zero/open, portfolio and private backup OK');
+}
