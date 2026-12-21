@@ -125,9 +125,9 @@ function row(f,c,b,g){
  }
  else if(c.type==='scale')controls=c.levels.map((l,i)=>'<button type="button" class="rr-rate '+(v===l.id?'on':'')+'" data-rr-rate="'+e(c.id)+'" data-level="'+e(l.id)+'" data-index="'+i+'" title="'+e(l.label)+'" aria-label="'+e(c.label+': '+l.label)+'" aria-pressed="'+(v===l.id)+'">'+e(l.shortLabel)+'</button>').join('');
  else if(C.isCheck(c)&&!(c.type==='points'&&(f.partialPointId===c.id||typeof v==='number'&&v!==0&&v!==1))){
-  const page=C.isPageCheck(c),ps=C.pageState(c,b),presence=c.type==='checkbox'||page||/vorhanden|vollständigkeit|enthalten|abgegeben/i.test(c.label);
+  const page=C.isSectionPageCheck(g,c),ps=page?C.pageState(c,b):'',presence=c.type==='checkbox'||page||/vorhanden|vollständigkeit|enthalten|abgegeben/i.test(c.label);
   controls=[{n:1,mark:'✓',label:page?'Vorhanden und fertig':presence?'Vorhanden / Ja':'1 Punkt',index:0},{n:0,mark:'✕',label:page?'Fehlt – nacharbeiten':presence?'Fehlt / Nein':'0 Punkte',index:2}].map(x=>'<button type="button" class="rr-rate '+(v===x.n&&!['unfinished','noMakeup','excused'].includes(ps)?'on':'')+'" data-rr-check="'+e(c.id)+'" data-value="'+x.n+'" data-index="'+x.index+'" aria-pressed="'+(v===x.n&&!['unfinished','noMakeup','excused'].includes(ps))+'" aria-label="'+e(c.label+': '+x.label)+'" title="'+e(x.label)+'">'+x.mark+'</button>').join('');
-  if(page)controls+=[{state:'unfinished',mark:'◐',label:'Vorhanden, aber noch nicht fertig – beenden',index:1},{state:'noMakeup',mark:'⊘',label:'Anwesend, aber nicht bearbeitet – keine Nacharbeit',index:2},...(g.competencyLink?.presenceId===c.id?[{state:'excused',mark:'–',label:'Entschuldigt / keine ausreichende Bearbeitungsmöglichkeit – nicht gewertet',index:3}]:[])].map(x=>'<button type="button" class="rr-rate rr-page-work '+(ps===x.state?'on':'')+'" data-rr-page-work="'+e(c.id)+'" data-state="'+x.state+'" data-index="'+x.index+'" aria-pressed="'+(ps===x.state)+'" aria-label="'+e(c.label+': '+x.label)+'" title="'+e(x.label)+'">'+x.mark+'</button>').join('');
+  if(page)controls+=[{state:'unfinished',mark:'◐',label:'Vorhanden, aber noch nicht fertig – beenden',index:1},{state:'noMakeup',mark:'⊘',label:'Trotz ausreichender Gelegenheit nicht bearbeitet – keine weitere Nacharbeit (NNE)',index:2},...(g.competencyLink?.presenceId===c.id?[{state:'excused',mark:'–',label:'Entschuldigt / keine ausreichende Bearbeitungsmöglichkeit – nicht gewertet',index:3}]:[])].map(x=>'<button type="button" class="rr-rate rr-page-work '+(ps===x.state?'on':'')+'" data-rr-page-work="'+e(c.id)+'" data-state="'+x.state+'" data-index="'+x.index+'" aria-pressed="'+(ps===x.state)+'" aria-label="'+e(c.label+': '+x.label)+'" title="'+e(x.label)+'">'+x.mark+'</button>').join('');
   if(c.type==='points')controls+='<button type="button" class="rr-rate" data-rr-partial="'+e(c.id)+'" title="Teilpunkte eingeben" aria-label="'+e(c.label+': Teilpunkte eingeben')+'">…</button>';
  }
  else if(c.type==='points')controls='<input class="rr-points" type="number" min="0" max="'+c.max+'" step="any" value="'+(v??'')+'" data-rr-points="'+e(c.id)+'" aria-label="'+e(c.label)+'"> / '+c.max+(C.isCheck(c)?'<button type="button" class="rr-rate" data-rr-checkmode="'+e(c.id)+'" title="Zu Ankreuzfeldern wechseln">✓ / ✕</button>':'');
@@ -140,7 +140,7 @@ function linkedCompetency(f,g){
 }
 function competencySummary(f,g,b){
  if(!g.competencyLink)return '';
- const linked=linkedCompetency(f,g),p=linked&&C.competencyProposal(f.rec.template,g,b),excused=C.sectionGate(g,b)==='excused';
+ const linked=linkedCompetency(f,g),p=linked&&C.competencyProposal(f.rec.template,g,b),excused=C.competencyNotRated(f.rec.template,g,b);
  return '<div class="rr-competency" style="padding:4px 7px;border-top:1px solid #ccc;font-size:12px;line-height:1.35" data-rr-competency="'+e(g.id)+'"><strong>ILE-Vorschlag: '+e(linked?(excused?'Nicht gewertet':p?p.status+' · '+Math.round(p.pct*10)/10+' %':'offen'):'Zuordnung prüfen')+'</strong><br><span title="'+e(g.competencyLink.text)+'">'+e(g.competencyLink.text)+'</span>'+(p?.reason?' · '+e(p.reason):'')+(g.competencyLink.extraIds?.length?' · '+g.competencyLink.extraIds.length+' Kriterien aus anderen Bereichen':'')+(g.competencyLink.bonusIds?.length?' · Zusatz bis +'+g.competencyLink.bonusMaxPct+' Prozentpunkte':'')+'</div>';
 }
 function group(f,chunk,b){
@@ -173,8 +173,8 @@ function deliveryPanel(f,b){
  '<div style="display:flex;flex-wrap:wrap;gap:12px">'+t.sections.map(g=>{const v=b.delivery?.[g.id];return '<div style="flex:1;min-width:190px"><strong>'+e(g.title)+'</strong><br><select data-rr-delivery-status="'+e(g.id)+'" aria-label="Abgabestatus '+e(g.title)+'">'+[['','Offen'],['onTime','Pünktlich'],['late','Verspätet'],['excused','Entschuldigt / neutral'],['missing','Noch nicht abgegeben']].map(([k,l])=>'<option value="'+k+'" '+((v?.status||'')===k?'selected':'')+'>'+l+'</option>').join('')+'</select> '+(v?.status==='late'?'<label><input data-rr-delivery-days="'+e(g.id)+'" type="number" min="1" max="3650" step="1" value="'+v.days+'" style="width:65px"> Tage</label>':'')+'</div>';}).join('')+'</div>'+
  '<small>'+e(p.enabled?(timing.complete?'Bonus −'+decimal(timing.bonus)+' · Abzug +'+decimal(timing.penalty)+(proposed.adjusted!==null&&proposed.adjusted!==undefined?' · Notenwert mit Fristregel: '+decimal(proposed.adjusted):''):'Noch nicht für alle Bereiche erfasst; kein Gesamtnotenvorschlag mit Fristregel.'):'Abgabedaten werden nur dokumentiert. Keine Notenänderung.')+'</small>'+config+'</section>';
 }
-const workLabels={missing:'Fehlt – nacharbeiten',unfinished:'Vorhanden – beenden',noMakeup:'Anwesend, nicht bearbeitet – keine Nacharbeit',open:'Noch nicht kontrolliert / bewertet'};
-function workLegend(t){return C.criteria(t).some(C.isPageCheck)?'<p class="rr-work-legend"><strong>Seiten:</strong> ✓ fertig · ✕ fehlt (nacharbeiten) · ◐ unfertig (beenden) · ⊘ anwesend, nicht gemacht (keine Nacharbeit; ILE: NNE)'+(t.sections.some(g=>g.competencyLink?.presenceId)?' · – entschuldigt / nicht gewertet':'')+'</p>':'';}
+const workLabels={missing:'Fehlt – nacharbeiten',unfinished:'Vorhanden – beenden',noMakeup:'Trotz ausreichender Gelegenheit nicht bearbeitet – keine weitere Nacharbeit',open:'Noch nicht kontrolliert / bewertet'};
+function workLegend(t){return t.sections.some(g=>g.criteria.some(c=>C.isSectionPageCheck(g,c)))?'<p class="rr-work-legend"><strong>Seiten:</strong> ✓ fertig · ✕ fehlt (nacharbeiten) · ◐ unfertig (beenden) · ⊘ trotz Gelegenheit nicht bearbeitet (keine weitere Nacharbeit; ILE: NNE)'+(t.sections.some(g=>g.competencyLink?.presenceId)?' · – entschuldigt / nicht gewertet':'')+'</p>':'';}
 function workOverview(f,printing=false){
  const t=f.rec.template,labels=C.reworkDisplayLabels(t);
  const list=f.roster.filter(s=>value(f,s.id).status==='present').map(s=>({s,rows:C.reworkRows(t,value(f,s.id)).filter(r=>['missing','unfinished','noMakeup'].includes(r.state))})).filter(x=>x.rows.length);
@@ -186,7 +186,7 @@ function workOverview(f,printing=false){
  const need=list.filter(x=>x.rows.some(r=>r.state!=='noMakeup')).length,blocked=list.filter(x=>x.rows.some(r=>r.state==='noMakeup')).length;
  return '<section class="rr-setup rr-work-overview"><div class="rr-note-head"><h3>Nacharbeit · '+e(cls(f.a.classId)?.name||'')+'</h3>'+(printing?'':button('Liste drucken / PDF','data-rr-action="printWork"','primary')+button('Checkliste drucken','data-rr-action="printChecklist"')+button('Weiter korrigieren','data-rr-action="correct"'))+'</div>'+
  (printing?'<p>'+e(t.title)+' · Stand: '+e(new Date().toLocaleDateString('de-DE'))+'</p>':'')+'<p class="rr-work-summary">'+need+' mit Nacharbeit · '+blocked+' trotz Anwesenheit nicht bearbeitet</p>'+
- (list.length?'<table class="rr-work-table"><colgroup><col style="width:25%"><col style="width:40%"><col style="width:35%"></colgroup><thead><tr><th>Kind</th><th>Nacharbeiten / beenden</th><th>Anwesend, nicht bearbeitet<br><small>Keine Nacharbeit</small></th></tr></thead><tbody>'+list.map(x=>'<tr'+(printing?'':' data-rr-work-child="'+e(x.s.id)+'"')+'><th scope="row">'+(printing?e(x.s.name):'<button class="rr-work-link" type="button" data-rr-jump="'+e(x.s.id)+'">'+e(x.s.name)+'</button>')+'</th><td>'+(part(x,'missing')+part(x,'unfinished')||'–')+'</td><td>'+(part(x,'noMakeup')||'–')+'</td></tr>').join('')+'</tbody></table>':'<p>Keine eingetragenen Nacharbeiten oder ausgeschlossenen Seiten.</p>')+'</section>';
+ (list.length?'<table class="rr-work-table"><colgroup><col style="width:25%"><col style="width:40%"><col style="width:35%"></colgroup><thead><tr><th>Kind</th><th>Nacharbeiten / beenden</th><th>Trotz Gelegenheit nicht bearbeitet<br><small>Keine Nacharbeit · NNE</small></th></tr></thead><tbody>'+list.map(x=>'<tr'+(printing?'':' data-rr-work-child="'+e(x.s.id)+'"')+'><th scope="row">'+(printing?e(x.s.name):'<button class="rr-work-link" type="button" data-rr-jump="'+e(x.s.id)+'">'+e(x.s.name)+'</button>')+'</th><td>'+(part(x,'missing')+part(x,'unfinished')||'–')+'</td><td>'+(part(x,'noMakeup')||'–')+'</td></tr>').join('')+'</tbody></table>':'<p>Keine eingetragenen Nacharbeiten oder ausgeschlossenen Seiten.</p>')+'</section>';
 }
 function correct(f){
  if(!f.rec.template)return setup(f);
@@ -254,7 +254,7 @@ function pdfRating(c,b,g){
  const omitted=C.omittedByPage(g,c,b);if(omitted)return [omitted==='excused'?'Nicht gewertet':'Seite fehlt',''];
  const v=b.values[c.id];
  if(c.sentenceMinimum){const n=C.sentenceCount(v);return [n===3?'Ja · 3+ Sätze':n?'Nein · '+n+(n===1?' Satz':' Sätze'):v===0?'Nein · Anzahl offen':'Offen',n===3?'E':n?'TE':''];}
- if(C.isPageCheck(c)){
+ if(C.isSectionPageCheck(g,c)){
   const s=C.pageState(c,b);
   if(s==='done')return ['Vorhanden / fertig','E'];
   if(s==='missing')return ['Fehlt – nacharbeiten','NNE'];
@@ -284,7 +284,7 @@ function replacementPdfPages(f,s,mono=false){
    const lines=wrap(heading,W-16,sz+1,'F2');
    block('group',lines,lines.length*(sz+1)*1.24+8,{heading});
    if(g.competencyLink){
-    const l=linkedCompetency(f,g),r=l&&C.competencyProposal(t,g,b),rating=!l?'Zuordnung prüfen':C.sectionGate(g,b)==='excused'?'Nicht gewertet':r?r.status+' · '+v233Number(r.pct)+' %':'Offen';
+    const l=linkedCompetency(f,g),r=l&&C.competencyProposal(t,g,b),rating=!l?'Zuordnung prüfen':C.competencyNotRated(t,g,b)?'Nicht gewertet':r?r.status+' · '+v233Number(r.pct)+' %':'Offen';
     const cl=wrap(g.competencyLink.text+(r?.reason?' · '+r.reason:''),W-112,sz);
     const rl=wrap(rating,90,sz,'F2');
     block('competency',[cl,rl],Math.max(cl.length,rl.length)*lh+2*pad,{tone:r?.status||'',heading});
@@ -428,7 +428,7 @@ function bind(f){
   if(f.revising)return;
   const b=ev.target.closest('button');if(!b||b.disabled)return;
   if(b.hasAttribute('data-rr-action'))return void guard(()=>action(f,b.dataset.rrAction,b));
-  if(b.hasAttribute('data-rr-page-work')){const cid=b.dataset.rrPageWork,c=C.criteria(f.rec.template).find(x=>x.id===cid);if(c&&C.isPageCheck(c)){f.cid=cid;f.showAll=false;update(f,x=>C.setPageWork(c,x,b.dataset.state));q('[data-rr-select="'+cid+'"]')?.focus();}return;}
+  if(b.hasAttribute('data-rr-page-work')){const cid=b.dataset.rrPageWork,g=f.rec.template.sections.find(x=>x.criteria.some(c=>c.id===cid)),c=g?.criteria.find(x=>x.id===cid);if(c&&C.isSectionPageCheck(g,c)&&!C.omittedByPage(g,c,value(f,f.sid))){f.cid=cid;f.showAll=false;update(f,x=>C.setPageWork(c,x,b.dataset.state));q('[data-rr-select="'+cid+'"]')?.focus();}return;}
   if(b.hasAttribute('data-rr-work-student'))return void guard(async()=>{if(!await flush(f))return;const sid=b.dataset.rrWorkStudent,cid=b.dataset.rrWorkCriterion;if(!f.roster.some(s=>s.id===sid))return;const pages=C.pages(f.rec.template,window.innerWidth,window.innerHeight),i=pages.findIndex(p=>p.some(ch=>ch.criteria.some(c=>c.id===cid)));if(i<0)return;f.sid=sid;f.cid=cid;f.page=i;f.mode='correct';f.showAll=false;paint(f);q('[data-rr-select="'+cid+'"]')?.focus();});
   if(b.hasAttribute('data-rr-sentence-no')){const cid=b.dataset.rrSentenceNo,c=C.criteria(f.rec.template).find(x=>x.id===cid);if(c?.sentenceMinimum){f.cid=cid;update(f,x=>{const v=x.values[cid];C.clearPageWork(x,cid);if(v!==undefined&&C.sentenceCount(v)!==3)delete x.values[cid];else x.values[cid]=0;});}return;}
   if(b.hasAttribute('data-rr-check')){const cid=b.dataset.rrCheck,c=C.criteria(f.rec.template).find(x=>x.id===cid);if(C.isCheck(c||{}))rate(f,cid,Number(b.dataset.value));return;}
