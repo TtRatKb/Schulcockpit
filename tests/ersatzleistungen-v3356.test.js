@@ -200,3 +200,32 @@ console.log('V0.33.58 G/M/S suggestions and preservation of manual grades: OK');
  assert.equal(C.competencyProposal(t,t.sections[1],b),null);
  C.setPageWork(t.sections[0].criteria[0],b,'noMakeup');assert.equal(C.competencyProposal(t,t.sections[1],b).status,'TE');
 }
+
+// V3380: a heading saying "vorhanden" is not a second page; all of a final
+// missing page is closed, including overlapping old page-work/point values.
+{
+ const levels=[{id:'e',label:'Erreicht',shortLabel:'E'},{id:'n',label:'Nicht erreicht',shortLabel:'NNE'}];
+ const link=(id,presenceId,more={})=>({id,text:id,reachedMinPct:70,partialMinPct:50,...(presenceId?{presenceId}:{}),...more});
+ const t=C.validate({schema:C.SCHEMA,origin:'provided',title:'Synthetic absence',resultMode:'none',sections:[
+  {id:'J',title:'Jesaja',competencyLink:link('CompJ','P'),criteria:[{id:'P',label:'Faltheftteil vorhanden?',type:'points',max:1},{id:'H',label:'Eine passende Überschrift für das Friedensbild vorhanden?',shortLabel:'Überschrift',type:'points',max:1},{id:'S',label:'Mindestens drei eigene Sätze vorhanden?',type:'points',max:1,sentenceMinimum:3},{id:'X',label:'Bildidee',type:'scale',levels}]},
+  {id:'G',title:'Kreativität',competencyLink:link('CompG',null,{extraIds:['X'],requireExtraEvidence:true}),criteria:[{id:'Y',label:'Sorgfalt',type:'scale',levels}]}
+ ]});
+ const [j,g]=t.sections,[page,heading,sentence,creative]=j.criteria;
+ assert(C.isPageCheck(heading),'legacy heuristic was too broad');assert(!C.isSectionPageCheck(j,heading));assert(C.isSectionPageCheck(j,page));
+ const b=C.blank();b.values.Y='e';b.notes.H='Bewahren';
+ C.setPageWork(page,b,'excused');
+ for(const c of [heading,sentence,creative])assert.equal(C.omittedByPage(j,c,b),'excused');
+ assert(C.progress(t,b).complete);assert.equal(C.progress(t,b).pending,0);assert.deepEqual(C.reworkRows(t,b),[]);
+ assert(C.competencyNotRated(t,j,b));assert(C.competencyNotRated(t,g,b));assert.equal(C.competencyProposal(t,j,b),null);assert.equal(C.competencyProposal(t,g,b),null);
+ assert.deepEqual(C.competencyRows(t,{S:b},[{id:'S'}],[{id:'CompJ',text:'CompJ'},{id:'CompG',text:'CompG'}]),[]);
+ // A legacy erroneous heading status must not require another click or count when excused.
+ C.setPageWork(heading,b,'noMakeup');assert(C.progress(t,b).complete);assert.deepEqual(C.reworkRows(t,b),[]);
+ const snap=C.validateRecord({...C.record(),template:t,students:{S:b}});assert.equal(snap.students.S.pageWork.H,'noMakeup');assert.equal(snap.students.S.notes.H,'Bewahren');
+ C.setPageWork(page,b,'noMakeup');assert(C.progress(t,b).complete);assert.equal(C.competencyProposal(t,j,b).status,'NNE');assert.equal(C.competencyProposal(t,g,b).pct,50);assert(!C.competencyNotRated(t,g,b));
+ assert.deepEqual(C.reworkRows(t,b).map(r=>[r.id,r.state]),[['P','noMakeup']]);
+ // Returning to a real page reveals preserved detail values; a missing heading is
+ // a normal zero-point detail, not a pending make-up page.
+ C.clearPageWork(b,'P');b.values.P=1;b.values.S=1;b.values.X='e';
+ assert(C.progress(t,b).complete);assert.equal(C.competencyProposal(t,j,b).pct,2/3*100);assert.deepEqual(C.reworkRows(t,b),[]);
+ console.log('V3380: excused full page, false page checks, cross-competence exclusion and completion OK');
+}

@@ -81,6 +81,14 @@ const record=()=>({schema:RECORD,rev:0,template:null,students:{},library:[]});
 function criteria(t){return t.sections.flatMap(g=>g.criteria);}
 function isCheck(c){return c.type==='checkbox'||c.type==='points'&&c.max===1;}
 function isPageCheck(c){return isCheck(c)&&(c.trackPageWork===true||/seite|faltbuch|vorhanden|vollständigkeit|enthalten/i.test(c.label+' '+c.shortLabel));}
+// In linked sections the explicit presence ID identifies the page. A criterion
+// asking whether a heading, phrase, etc. is "vorhanden" is not a second page.
+// Explicit or numbered additional page checks in older rubrics remain usable.
+function isSectionPageCheck(g,c){
+ if(c.sentenceMinimum||!isPageCheck(c))return false;
+ const presence=g.competencyLink?.presenceId;
+ return !presence||presence===c.id||c.trackPageWork===true||/^(?:seite|s\.)\s*\d+/i.test(c.shortLabel);
+}
 function pageState(c,b){
  if(!isPageCheck(c))return '';
  const v=b.values[c.id],flag=b.pageWork?.[c.id];
@@ -114,7 +122,7 @@ function reworkDisplayLabels(t){
  };
  const items=[];
  for(const g of t.sections){
-  const checks=g.criteria.filter(c=>isPageCheck(c)&&!c.sentenceMinimum),section=sectionTitle(g.title);
+  const checks=g.criteria.filter(c=>isSectionPageCheck(g,c)),section=sectionTitle(g.title);
   for(const [i,c] of checks.entries()){
    const linked=g.competencyLink?.presenceId===c.id;
    const numbered=[c.shortLabel,c.label].map(shortObject).find(s=>/^(?:seite|s\.|stern|teil)\s*\d+(?:\s*[–-]\s*\d+)?$/i.test(s));
@@ -132,13 +140,16 @@ function sectionGate(g,b){
  const c=g.criteria.find(c=>c.id===g.competencyLink?.presenceId);return c?pageState(c,b):'done';
 }
 function omittedByPage(g,c,b){
- return c.id!==g.competencyLink?.presenceId&&(!isPageCheck(c)||c.sentenceMinimum)&&['excused','noMakeup'].includes(sectionGate(g,b))?sectionGate(g,b):'';
+ const gate=sectionGate(g,b);
+ // A final absence of the entire linked page supersedes every detail, including
+ // checkboxes and legacy one-point criteria erroneously recognized as page checks.
+ return c.id!==g.competencyLink?.presenceId&&['excused','noMakeup'].includes(gate)?gate:'';
 }
 function reworkRows(t,b){
  const rows=[];
  for(const g of t.sections)for(const c of g.criteria){
   if(omittedByPage(g,c,b))continue;
-  const state=c.sentenceMinimum&&!b.pageWork?.[c.id]?sentenceCount(b.values[c.id])===null?'open':'done':isPageCheck(c)?pageState(c,b):validValue(c,b.values[c.id])?'done':'open';
+  const state=c.sentenceMinimum&&!b.pageWork?.[c.id]?sentenceCount(b.values[c.id])===null?'open':'done':isSectionPageCheck(g,c)?pageState(c,b):validValue(c,b.values[c.id])?'done':'open';
   if(['missing','unfinished','noMakeup','open'].includes(state))rows.push({id:c.id,section:g.title,label:c.label,state,note:b.notes[c.id]||''});
  }
  return rows;
@@ -198,12 +209,17 @@ function applySuggestions(t,b,policy=deliveryDefaults()){
 // The existing one-point value stays compatible: 1 = at least three, 0 = old
 // "no", count unknown. Fractions represent one or two sentences, not extra points.
 function sentenceCount(v){return v===1?3:v===1/3?1:v===2/3?2:null;}
+function competencyNotRated(t,g,b){
+ const l=g.competencyLink;if(!l)return false;
+ if(sectionGate(g,b)==='excused')return true;
+ return !!l.requireExtraEvidence&&t.sections.filter(h=>h.id!==g.id&&h.criteria.some(c=>l.extraIds.includes(c.id))).every(h=>sectionGate(h,b)==='excused');
+}
 function competencyProposal(t,g,b){
  const l=g.competencyLink;if(!l||b.status!=='present')return null;
  const page=sectionGate(g,b);
  if(page==='noMakeup')return {status:'NNE',pct:0,reason:'Keine Nacharbeit · nicht bearbeitet'};
  if(page!=='done')return null;
- if(l.requireExtraEvidence&&!t.sections.some(h=>h.id!==g.id&&h.criteria.some(c=>l.extraIds.includes(c.id))&&sectionGate(h,b)!=='excused'))return null;
+ if(competencyNotRated(t,g,b))return null;
  const items=[...g.criteria.filter(c=>c.id!==l.presenceId&&c.type!=='text').map(c=>({c,h:g})),...(l.extraIds||[]).map(id=>{const h=t.sections.find(s=>s.criteria.some(c=>c.id===id));return {h,c:h.criteria.find(c=>c.id===id)};})];
  let total=0,baseWeight=0,bonusTotal=0,bonusWeight=0,n=0;
  for(const {c,h} of items){
@@ -331,7 +347,7 @@ function pages(t,w,h){
  const chunks=t.sections.flatMap(g=>{const out=[];for(let i=0;i<g.criteria.length;i+=rows)out.push({group:g,criteria:g.criteria.slice(i,i+rows),last:i+rows>=g.criteria.length});return out;});
  const out=[];for(let i=0;i<chunks.length;i+=wide?2:1)out.push(chunks.slice(i,i+(wide?2:1)));return out;
 }
-return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,isCheck,isPageCheck,pageState,clearPageWork,setPageWork,reworkRows,reworkDisplayLabels,sectionGate,omittedByPage,validValue,weighted,gradeSuggestions,applySuggestions,deliveryDefaults,deliveryPolicy,deliveryEntry,deliveryAdjustment,progress,addPhrase,suggestions,validateRecord,revisionPlan,revise,sentenceCount,competencyProposal,competencyRows,pages};
+return {SCHEMA,RECORD,clone,own,parse,validate,blank,record,criteria,isCheck,isPageCheck,isSectionPageCheck,pageState,clearPageWork,setPageWork,reworkRows,reworkDisplayLabels,sectionGate,omittedByPage,validValue,weighted,gradeSuggestions,applySuggestions,deliveryDefaults,deliveryPolicy,deliveryEntry,deliveryAdjustment,progress,addPhrase,suggestions,validateRecord,revisionPlan,revise,sentenceCount,competencyProposal,competencyNotRated,competencyRows,pages};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=SC_REPLACEMENT_V3356;
 if(typeof window!=='undefined')window.SchulcockpitReplacementV3356=SC_REPLACEMENT_V3356;
